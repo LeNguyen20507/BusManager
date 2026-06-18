@@ -18,6 +18,8 @@ import type { AuditEventType } from '@/types';
 // Each event type maps to a small colored dot so the timeline is scannable.
 const EVENT_COLOR: Record<AuditEventType, string> = {
   trip_started: colors.primary,
+  route_advanced: colors.primary,
+  end_trip_requested: colors.warning,
   student_checked_in: colors.accent,
   student_checked_out: colors.success,
   rear_check_completed: colors.primary,

@@ -170,10 +170,19 @@ export const useMvpStore = create<MvpState>((set, get) => ({
 
   /** Advance the simulated bus to the next stop along the route. */
   advanceStop: () => {
-    const { route } = get();
+    const { route, trip, auditLogs } = get();
+    if (trip.state !== 'in_progress') return;
     const lastIndex = route.stops.length - 1;
     if (route.currentStopIndex >= lastIndex) return;
-    set({ route: { ...route, currentStopIndex: route.currentStopIndex + 1 } });
+    const nextStopIndex = route.currentStopIndex + 1;
+    const nextStop = route.stops[nextStopIndex];
+    set({
+      route: { ...route, currentStopIndex: nextStopIndex },
+      auditLogs: [
+        createAuditLog('route_advanced', `Route advanced to ${nextStop.name}.`),
+        ...auditLogs,
+      ],
+    });
   },
 
   // -------------------------------------------------------------------------
@@ -267,20 +276,22 @@ export const useMvpStore = create<MvpState>((set, get) => ({
     if (trip.state !== 'in_progress') return;
 
     let nextAlerts = alerts;
-    let nextLogs = auditLogs;
+    const newLogs: AuditLog[] = [
+      createAuditLog('end_trip_requested', 'End trip requested; verification started.'),
+    ];
     const hasRearAlert = alerts.some(
       (a) => a.type === 'rear_verification_missing' && a.status === 'active',
     );
     if (!rearVerified && !hasRearAlert) {
       const alert = buildAlert('rear_verification_missing');
       nextAlerts = [alert, ...alerts];
-      nextLogs = [createAuditLog('alert_created', alert.reason), ...auditLogs];
+      newLogs.unshift(createAuditLog('alert_created', alert.reason));
     }
 
     set({
       trip: { ...trip, state: 'end_requested' },
       alerts: nextAlerts,
-      auditLogs: nextLogs,
+      auditLogs: [...newLogs, ...auditLogs],
     });
   },
 
@@ -591,6 +602,7 @@ export const useMvpStore = create<MvpState>((set, get) => ({
     // End-trip has been requested but rear check is not yet done -> rear alert,
     // matching what requestEndTrip() produces in the manual flow.
     const rearAlert = buildAlert('rear_verification_missing');
+    logs.unshift(createAuditLog('end_trip_requested', 'End trip requested; verification started.'));
     logs.unshift(createAuditLog('alert_created', rearAlert.reason));
 
     set({

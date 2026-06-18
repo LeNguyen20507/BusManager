@@ -143,6 +143,8 @@ export interface Alert {
 
 export type AuditEventType =
   | 'trip_started'
+  | 'route_advanced'
+  | 'end_trip_requested'
   | 'student_checked_in'
   | 'student_checked_out'
   | 'rear_check_completed'
