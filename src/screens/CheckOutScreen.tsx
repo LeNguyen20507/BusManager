@@ -15,7 +15,11 @@ import { useMvpStore } from '@/state/useMvpStore';
 export function CheckOutScreen() {
   const students = useMvpStore((s) => s.students);
   const stops = useMvpStore((s) => s.route.stops);
+  const tripState = useMvpStore((s) => s.trip.state);
   const checkOutStudent = useMvpStore((s) => s.checkOutStudent);
+
+  // Check-out stays available through end-trip so a mismatch can be resolved.
+  const tripActive = tripState === 'in_progress' || tripState === 'end_requested';
 
   const stopNameById = useMemo(
     () => Object.fromEntries(stops.map((s) => [s.id, s.name])),
@@ -28,6 +32,17 @@ export function CheckOutScreen() {
 
   return (
     <Screen>
+      {!tripActive && (
+        <InfoNote
+          tone="accent"
+          text={
+            tripState === 'completed'
+              ? 'This trip is completed.'
+              : 'No active trip. Start a trip from Driver Home to manage check-out.'
+          }
+        />
+      )}
+
       <SectionCard
         title="Check-out"
         subtitle="Tap Check Out as each student leaves the bus."
@@ -47,6 +62,7 @@ export function CheckOutScreen() {
               stopName={stopNameById[student.assignedStopId] ?? '—'}
               actionLabel={student.state === 'checked_in' ? 'Check Out' : undefined}
               actionVariant="success"
+              actionDisabled={!tripActive}
               onAction={
                 student.state === 'checked_in'
                   ? () => checkOutStudent(student.id)

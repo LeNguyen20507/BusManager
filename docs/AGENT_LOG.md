@@ -4,6 +4,85 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-18 — Safety-logic fixes + docs refresh (Claude)
+
+### Summary
+
+Fixed four verified bugs in the verification/completion logic and improved the
+guided walkthrough, then refreshed the docs. No scope added — still UI-first,
+local-first, no backend/AI/hardware.
+
+### Bugs fixed
+
+1. **High — completion not gated by lifecycle.** `completeTrip` now requires
+   `trip.state === 'end_requested'` AND a passed checklist. Verification actions
+   (`confirmRearVerification`, `runAttendanceComparison`, `runSimulatedCameraScan`)
+   are lifecycle-gated no-ops until end-trip is requested. A fresh app can no
+   longer complete a never-started trip from the Verification tab. Added
+   `selectCanUseVerification` and folded lifecycle into `selectCanCompleteTrip`.
+   `EndTripVerificationScreen` shows a "Verification locked" prerequisite state
+   with the required order and a disabled checklist preview.
+2. **High — attendance comparison went stale.** `checkInStudent` /
+   `checkOutStudent` now reset `attendanceResult` / `attendanceComparison` and set
+   `attendanceStale` when attendance changes after a comparison (with an audit
+   entry). Checklist returns to pending; the comparison screen shows "Attendance
+   changed. Re-run comparison required."
+3. **Medium — camera scenario change kept stale results.** `setCameraScenario`
+   now clears `cameraResult` / `cameraScanResults` and sets `cameraStale` when the
+   scenario actually changes after a scan (with an audit entry). The camera screen
+   shows "Scenario changed. Re-run simulated scan required."
+4. **Low — docs screen-count inconsistency.** Corrected the "all 11" line in the
+   initial entry below (12 screen files; Attendance split into Check-in/Check-out).
+
+### Other changes
+
+- `loadScenario` now lands in `end_requested` (simulating start → check in/out →
+  request end) with the rear-check alert raised, matching the manual flow.
+- `resolveAlert` clears the matching stale flag when resolving after recheck.
+- Check-in/Check-out screens are gated on trip state (disabled with a note when
+  no trip is active); check-out remains available through `end_requested` so a
+  mismatch can be resolved.
+
+### Files modified
+
+- `src/state/useMvpStore.ts` (lifecycle gates, stale invalidation, selectors,
+  `loadScenario`, `resolveAlert`).
+- `src/screens/EndTripVerificationScreen.tsx`, `AttendanceComparisonScreen.tsx`,
+  `CameraScanScreen.tsx`, `CheckInScreen.tsx`, `CheckOutScreen.tsx`.
+- `README.md`, `docs/MVP_SCOPE.md`, `docs/FUTURE_AGENT_GUIDE.md`,
+  `docs/AGENT_LOG.md`.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds** (output discarded).
+- Reasoned through scenarios A/B/C and the fresh-app block (see below); all gate
+  as intended.
+
+### Scenario reasoning (manual)
+
+- **Fresh app → Verification tab:** `trip.state === 'not_started'` →
+  `selectCanUseVerification` false → locked screen, checklist disabled,
+  `completeTrip` no-op. Cannot complete. ✓
+- **A (success):** preload → `end_requested`, rear alert active. Confirm rear
+  (alert resolved) → run comparison (clear) → run safe scan (passed) → no active
+  alerts → both gates pass → completes; dashboard/logs updated. ✓
+- **B (mismatch):** run comparison → mismatch alert, completion blocked. Check
+  out missing student → comparison reset to stale/pending (blocked) → re-run →
+  clear, alert resolved → completes. Resolving the alert directly also works. ✓
+- **C (camera risk):** rear + attendance clear → run risk scan → critical alert,
+  blocked. Switch to safe (result cleared, stale) → re-run → passed, alert
+  resolved → completes. Resolving the alert directly also works. ✓
+
+### Remaining limitations / next steps
+
+- State still in-memory (resets on restart). Persistence optional via AsyncStorage.
+- Not run on a device/emulator here; verified via type-check + Metro bundle.
+- Next: device smoke test of all three scenarios, then EAS APK if needed; backend
+  per `backend/TODO_BACKEND.md` (re-enforce both gates server-side).
+
+---
+
 ## 2026-06-18 — Initial MVP build (Claude)
 
 ### Summary
@@ -56,7 +135,9 @@ placeholders for future work. Applied the Rainscales-inspired visual direction.
   `StudentRow`, `ChecklistItem`, `AlertCard`, `ScanImageCard`, `RouteProgress`
   (+ `index.ts` barrel).
 
-**Screens** (`src/screens/`) — all 11 from the brief
+**Screens** (`src/screens/`) — all screens from the brief (12 screen files;
+the brief's "Attendance" screen is split into separate CheckInScreen and
+CheckOutScreen files hosted under one Attendance tab)
 - `DriverHomeScreen` (incl. demo scenario controls), `RouteSimulationScreen`,
   `CheckInScreen`, `CheckOutScreen`, `AttendanceScreen` (segmented host),
   `EndTripVerificationScreen`, `RearVerificationScreen`,

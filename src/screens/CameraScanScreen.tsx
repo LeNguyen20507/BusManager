@@ -31,6 +31,7 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
   const cameraScanResults = useMvpStore((s) => s.cameraScanResults);
   const cameraResult = useMvpStore((s) => s.cameraResult);
   const cameraScenario = useMvpStore((s) => s.cameraScenario);
+  const stale = useMvpStore((s) => s.cameraStale);
   const setCameraScenario = useMvpStore((s) => s.setCameraScenario);
   const runScan = useMvpStore((s) => s.runSimulatedCameraScan);
 
@@ -72,6 +73,15 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
             </Pressable>
           ))}
         </View>
+
+        {/* Scenario changed after a scan -> previous result reset (stale). */}
+        {stale && (
+          <View style={styles.staleNote}>
+            <Text style={styles.staleText}>
+              Scenario changed. Re-run simulated scan required.
+            </Text>
+          </View>
+        )}
 
         <AppButton
           label={scanned ? 'Re-run Simulated Scan' : 'Run Simulated Scan'}
@@ -140,6 +150,17 @@ const styles = StyleSheet.create({
   },
   segmentTextActive: {
     color: colors.accent,
+  },
+  staleNote: {
+    backgroundColor: colors.warningSoft,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+    marginTop: spacing.md,
+  },
+  staleText: {
+    color: colors.warning,
+    fontWeight: '700',
+    fontSize: 13,
   },
   riskBanner: {
     backgroundColor: colors.dangerSoft,

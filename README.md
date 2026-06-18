@@ -1,24 +1,19 @@
 # BusManager — Child-Left-Behind Prevention Simulator (MVP)
 
-A **UI-first** React Native (Expo + TypeScript) simulator for a school-bus
-child-left-behind **prevention** workflow. It demonstrates the intended product
-flow end-to-end so it can be shown as a working product demo and later exported
-to an Android APK.
+A **UI-first, local-first** React Native (Expo + TypeScript) simulator for a
+school-bus child-left-behind **prevention** workflow. It demonstrates the full
+intended product flow end-to-end so it can be shown as a working product demo
+and later exported to an Android APK.
 
 > This is an **MVP simulator**, not a production system. There is **no real AI**,
 > **no real backend**, and **no real hardware**. Every simulated part is clearly
 > labeled in the UI ("Simulated Camera Scan", "Demo Attendance Data", etc.).
 
-## What it demonstrates
+---
 
-The core safety flow the product is built around:
+## 1. Project overview
 
-```
-verify bus  →  attendance comparison  →  simulated camera scan
-            →  alert / block completion  →  audit + dashboard
-```
-
-It combines simplified versions of three systems:
+The product combines simplified versions of three systems into one driver app:
 
 1. **Manual alarm / rear verification** — the driver must confirm a physical
    rear-of-bus walkthrough before a trip can be completed.
@@ -26,58 +21,162 @@ It combines simplified versions of three systems:
 3. **AI camera (simulated)** — a deterministic 10-image cabin scan stands in for
    future computer-vision inference.
 
-## Tech stack
+Core safety flow:
 
-- Expo + React Native + TypeScript
-- React Navigation (bottom tabs + stack)
-- Zustand for local app state (no backend required)
-- AsyncStorage available for later persistence
+```
+verify bus  →  attendance comparison  →  simulated camera scan
+            →  alert / block completion  →  audit + dashboard
+```
 
-## Getting started
+## 2. What this MVP demonstrates
 
-Requirements: Node 18+ and the Expo tooling (installed via `npx`).
+- A realistic, guided driver experience for ending a trip safely.
+- A **two-gate completion rule**: a trip can only be completed when (a) it has
+  been started and end-trip requested *and* (b) the safety checklist fully
+  passes. Neither gate alone is enough.
+- **Self-invalidating checks**: changing attendance or the camera scenario after
+  a check has run forces that check to be re-run before completion.
+- Alerts that **block** unsafe completion until resolved.
+- A supervisor-style dashboard and a full audit trail for accountability.
+
+## 3. What is simulated (and labeled in the UI)
+
+| Area | Label shown in app |
+|------|--------------------|
+| Camera scan | **Simulated Camera Scan** (deterministic scenarios, no AI) |
+| Attendance source | **Demo Attendance Data** (on-device demo roster) |
+| Route progress | **Simulated Route** (no GPS / map) |
+| Backend | **Future Backend Placeholder** (no network) |
+
+## 4. What is real in the MVP
+
+- Real, working app navigation and screen flow.
+- Real safety business logic and completion gating (in `src/services` + the
+  store) — the same rules a backend would enforce.
+- Real on-device state, attendance bookkeeping, alert lifecycle, and audit log.
+- Real, deterministic scenario engine for the camera scan.
+
+## 5. Technologies used
+
+- **Expo** + **React Native** + **TypeScript**
+- **React Navigation** (bottom tabs + a verification stack)
+- **Zustand** for local, in-memory state (single source of truth)
+- **@expo/vector-icons** (Ionicons) for tab icons
+- AsyncStorage is installed and available for optional future persistence
+
+## 6. How to run the app
+
+Requirements: Node 18+ and the Expo tooling (via `npx`).
 
 ```bash
-# 1. Install dependencies
-npm install
-
-# 2. Start the Expo dev server
-npm start
+npm install     # install dependencies
+npm start       # start the Expo dev server
 ```
 
 Then:
 
-- Press **a** to open Android (emulator or the **Expo Go** app on a device).
-- Press **i** to open iOS (macOS only).
-- Scan the QR code with **Expo Go** to run on a physical phone.
+- Press **a** for Android (emulator or **Expo Go** on a device).
+- Press **i** for iOS (macOS only).
+- Or scan the QR code with **Expo Go** on a physical phone.
 
-Type-check the project at any time:
+Type-check at any time:
 
 ```bash
 npm run typecheck
 ```
 
-## Building an Android APK later
+## 7. Building an Android APK later
 
-This is a standard Expo managed project, so an APK can be produced later with
+This is a standard Expo managed project, so an APK can be produced with
 [EAS Build](https://docs.expo.dev/build/setup/) (`npx eas build -p android`)
-without changing the app code. APK export is intentionally **out of scope** for
-this first MVP.
+without changing app code. APK export is intentionally **out of scope** for this
+first MVP.
 
-## How to demo (3 scenarios)
+## 8. Full driver walkthrough
 
-The **Driver Home** screen has a "Demo Scenarios" control to reset state and
-preload each scenario. See [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md) for the full
-click-through script.
+```
+Driver opens app
+  → views assigned bus and simulated route        (Driver tab)
+  → starts trip                                    (Start Trip)
+  → students check in                              (Attendance → Check-in)
+  → route progresses                               (Route tab → Advance stop)
+  → students check out                             (Attendance → Check-out)
+  → driver requests end trip                       (Driver → Request End Trip)
+  → completes rear verification                    (Verify → step 1)
+  → app compares check-in vs check-out             (Verify → step 2)
+  → app runs simulated 10-image camera scan        (Verify → step 3)
+  → if risk exists, alert blocks completion        (Verify → step 4 / Alerts)
+  → if clear, trip completes successfully          (Complete Trip)
+  → dashboard and audit log show what happened     (Dashboard / Logs)
+```
 
-- **Scenario A — Successful trip:** check in 3, check out 3, rear check, clean
-  scan → trip completes.
-- **Scenario B — Attendance mismatch:** check in 3, check out 2 → end trip is
-  blocked by an alert until resolved.
-- **Scenario C — Camera risk:** clean attendance, but the simulated scan reports
-  a possible occupant → critical alert blocks completion until rechecked.
+## 9. Demo scenarios
 
-## Project layout
+Open **Driver Home → Demo scenarios**. Each button preloads a fully boarded trip
+that has already requested end-trip, and jumps to **End Trip Verification**.
+
+- **A — Successful trip:** 3 in, 3 out, safe camera → completes after the
+  checklist passes.
+- **B — Attendance mismatch:** 3 in, 2 out → comparison fails, alert blocks
+  completion until you check out the missing student (then re-run) or resolve the
+  alert after a recheck.
+- **C — Camera risk:** attendance clear, camera scenario = risk → scan reports a
+  possible occupant, critical alert blocks completion until rechecked (resolve
+  the alert, or switch to the safe scenario and re-run the scan).
+
+Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
+
+## 10. Screen-by-screen usage guide
+
+- **Driver Home** — assigned driver/bus/route and trip status. The primary
+  button changes with the trip state (Start Trip → Request End Trip → Continue
+  Verification → Start New Trip). Hosts the demo scenario controls.
+- **Route Simulation** — simulated progress and per-stop student status. "Advance
+  to next stop" is enabled only while a trip is in progress.
+- **Attendance (Check-in / Check-out)** — board and alight students. Disabled
+  until a trip is active. Changing attendance after a comparison invalidates it.
+- **End Trip Verification** — the 5-step safety checklist. Locked with a
+  blocked-prerequisite message until end-trip is requested.
+- **Rear Verification** — large confirm button simulating a physical rear alarm
+  button / QR walkthrough.
+- **Attendance Comparison** — compares check-in vs check-out; mismatch is a
+  tracking-failure warning that blocks completion.
+- **Simulated Camera Scan** — 10 placeholder frames; safe / risk scenarios.
+  Switching scenario resets a prior result.
+- **Alerts** — active + resolved alerts; active alerts block completion.
+- **Dashboard** — supervisor-style summary that reflects the current trip state.
+- **Audit Log** — the chronological accountability trail.
+
+## 11. Known limitations
+
+- State is **in-memory only** — restarting the app resets the demo.
+- No persistence, backend, auth, AI, GPS, parent app, or notifications.
+- Uses Expo's default app icon/splash (no custom assets).
+- Not run against a device in CI; verified via type-check + Metro bundle.
+
+## 12. Future production architecture
+
+The on-device store and services are designed so a backend can replace them
+without rewriting the screens. Action names map 1:1 onto proposed endpoints (see
+[`backend/API_CONTRACT.md`](backend/API_CONTRACT.md)); the safety gate must be
+re-enforced server-side.
+
+### MVP → production replacement
+
+| MVP Component | Current MVP Implementation | Production Replacement |
+|---------------|----------------------------|------------------------|
+| Local app state | Zustand / in-memory state | Backend API + persisted server state |
+| Local demo attendance | Hardcoded / demo data | Excel import, RFID, QR, SIS integration, PostgreSQL |
+| Simulated camera scan | Deterministic local scan scenarios | Real cabin camera frames + edge AI inference |
+| Rear verification button | In-app button | Physical rear alarm button or QR code at rear of bus |
+| Simulated route | Fake route progress | GPS + fleet tracking |
+| Mobile dashboard | In-app dashboard tab | Web dashboard for fleet/school admin |
+| Audit log | Local audit log | Server-side immutable audit log |
+| No auth | Demo-only local role/context | Driver/admin authentication |
+| No backend | Placeholder files | Node/FastAPI backend + PostgreSQL |
+| No notifications | In-app alerts only | Push/SMS/email escalation |
+
+## 13. Project layout
 
 ```
 App.tsx                 App entry (mounts the root navigator)
@@ -85,7 +184,7 @@ src/
   navigation/           Bottom tabs + verification stack
   screens/              One screen per step of the flow
   components/           Reusable UI (buttons, badges, cards, rows)
-  state/                Zustand store (useMvpStore)
+  state/                Zustand store (useMvpStore) — single source of truth
   services/             Business logic (attendance, verification, scan, audit)
   data/                 Demo data + camera scan scenarios
   types/                Shared TypeScript data model
@@ -94,15 +193,16 @@ backend/                Placeholder backend contracts (no code runs yet)
 docs/                   Scope, future-agent guide, and the agent log
 ```
 
-## Documentation
+## 14. Documentation
 
-- [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md) — what is real, what is simulated.
-- [`docs/FUTURE_AGENT_GUIDE.md`](docs/FUTURE_AGENT_GUIDE.md) — business logic and
-  where to add the real backend / AI later.
+- [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md) — what is real, what is simulated,
+  demo scripts.
+- [`docs/FUTURE_AGENT_GUIDE.md`](docs/FUTURE_AGENT_GUIDE.md) — business logic,
+  lifecycle/stale rules, and where to add backend / AI later.
 - [`docs/AGENT_LOG.md`](docs/AGENT_LOG.md) — change log for each agent.
 - [`backend/`](backend/) — future API contract and database schema (notes only).
 
-## Honesty / labeling policy
+## 15. Honesty / labeling policy
 
 The app never claims real detection. Simulated modules are labeled in the UI and
 the simulated camera scan is fully deterministic (driven by demo scenarios).

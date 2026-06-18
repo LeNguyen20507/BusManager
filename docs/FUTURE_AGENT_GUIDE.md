@@ -33,16 +33,36 @@ It is a stepping stone, not throwaway code — keep it clean.
 
 All of this lives in `src/services/` and is exercised through `useMvpStore`:
 
-- **Trip completion gate** (`verificationService`): a trip can complete ONLY when
-  rear verification passed, attendance comparison passed, camera scan passed, and
-  no alert is active. The store's `completeTrip` re-checks this; the UI also
-  disables the button. A future backend MUST re-enforce it server-side.
+- **Two-gate trip completion.** Lifecycle and checklist are *independent* gates;
+  BOTH are required:
+  1. **Lifecycle gate** (`selectCanUseVerification`): the trip must be
+     `end_requested` — i.e. it was started, then end-trip requested. Valid
+     sequence: `not_started → in_progress → end_requested → completed`. This
+     prevents completing a never-started trip by opening the Verification tab.
+  2. **Safety checklist** (`verificationService.canCompleteTrip`): rear verified,
+     attendance comparison passed, camera scan passed, no active alert.
+  `selectCanCompleteTrip` combines both; the store's `completeTrip` re-checks
+  both and is a no-op otherwise. Verification *actions* (`confirmRearVerification`,
+  `runAttendanceComparison`, `runSimulatedCameraScan`) are also lifecycle-gated
+  no-ops until `end_requested`. A future backend MUST re-enforce all of this
+  server-side.
+- **Stale verification (must re-run).** A check's result is only valid for the
+  exact inputs it ran against:
+  - Checking a student in/out after a comparison resets `attendanceResult` /
+    `attendanceComparison` and sets `attendanceStale` → checklist item back to
+    pending; the screen shows "Re-run comparison required".
+  - Changing the camera scenario after a scan clears `cameraResult` /
+    `cameraScanResults` and sets `cameraStale` → checklist item back to pending;
+    the screen shows "Re-run simulated scan required".
+  - The stale flags are for UI messaging only; the reset-to-null result is what
+    actually disables completion. `runAttendanceComparison` / `runSimulatedCameraScan`
+    clear the matching stale flag, as does resolving the related alert.
 - **Attendance mismatch → blocking alert.** A mismatch does not prove a child is
   aboard, but the bus cannot be marked safe without a recheck.
 - **Camera possible-occupant → critical blocking alert.**
 - **Alerts are the response layer.** While any alert is active, completion is
   blocked. Resolving an alert "after simulated correction" updates the related
-  state so the flow can proceed.
+  state (and clears its stale flag) so the flow can proceed.
 
 ## Architecture (where things live)
 
@@ -59,8 +79,10 @@ src/constants/    colors.ts (palette), theme.ts (spacing/typography), copy.ts (l
 
 ## What future agents should NOT do carelessly
 
-- Do **not** weaken the completion gate or let the UI complete a trip with an
-  active alert.
+- Do **not** weaken either completion gate: never complete a trip that is not
+  `end_requested`, and never complete one with an active alert or a pending check.
+- Do **not** let a stale result satisfy a gate. If attendance or the camera
+  source changes, the relevant check must be re-run before completion.
 - Do **not** remove the honesty labels ("Simulated Camera Scan", "Demo
   Attendance Data", etc.) — see `src/constants/copy.ts`.
 - Do **not** claim real AI detection anywhere in the UI.

@@ -80,6 +80,12 @@ interface MvpState {
   cameraResult: 'passed' | 'failed' | null;
   cameraScanResults: CameraScanResult[];
   cameraScenario: CameraScenarioId;
+  // Stale flags: true when a check's source data changed AFTER it ran, so the
+  // result no longer applies and the check must be re-run. Purely for UI
+  // messaging — the result itself is reset to null, which makes the checklist
+  // item pending and disables completion.
+  attendanceStale: boolean;
+  cameraStale: boolean;
 
   // Records
   attendanceEvents: AttendanceEvent[];
@@ -125,10 +131,17 @@ function baselineState() {
     cameraResult: null,
     cameraScanResults: [],
     cameraScenario: 'safe' as CameraScenarioId,
+    attendanceStale: false,
+    cameraStale: false,
     attendanceEvents: [],
     alerts: [],
     auditLogs: [],
   };
+}
+
+/** True only while a trip is actively running (attendance can be captured). */
+function isTripActive(trip: Trip): boolean {
+  return trip.state === 'in_progress' || trip.state === 'end_requested';
 }
 
 export const useMvpStore = create<MvpState>((set, get) => ({
@@ -168,7 +181,9 @@ export const useMvpStore = create<MvpState>((set, get) => ({
   // -------------------------------------------------------------------------
 
   checkInStudent: (studentId) => {
-    const { students, attendanceEvents, auditLogs } = get();
+    const { students, attendanceEvents, auditLogs, trip, attendanceResult } = get();
+    // Attendance capture only makes sense while a trip is active.
+    if (!isTripActive(trip)) return;
     const student = students.find((s) => s.id === studentId);
     if (!student || student.state !== 'expected') return;
 
@@ -179,20 +194,33 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       type: 'check_in',
       timestamp: Date.now(),
     };
+
+    // The roster changed: any prior attendance comparison is now stale and must
+    // be re-run before completion (it was only valid for the exact roster it ran
+    // against). Reset it once; don't re-log if it's already pending.
+    const invalidate = attendanceResult !== null;
+    const logs: AuditLog[] = [createAuditLog('student_checked_in', `${student.name} checked in.`)];
+    if (invalidate) {
+      logs.unshift(
+        createAuditLog('attendance_compared', 'Attendance changed after comparison; comparison reset.'),
+      );
+    }
+
     set({
       students: students.map((s) =>
         s.id === studentId ? { ...s, state: 'checked_in' } : s,
       ),
       attendanceEvents: [event, ...attendanceEvents],
-      auditLogs: [
-        createAuditLog('student_checked_in', `${student.name} checked in.`),
-        ...auditLogs,
-      ],
+      auditLogs: [...logs, ...auditLogs],
+      ...(invalidate
+        ? { attendanceResult: null, attendanceComparison: null, attendanceStale: true }
+        : null),
     });
   },
 
   checkOutStudent: (studentId) => {
-    const { students, attendanceEvents, auditLogs } = get();
+    const { students, attendanceEvents, auditLogs, trip, attendanceResult } = get();
+    if (!isTripActive(trip)) return;
     const student = students.find((s) => s.id === studentId);
     if (!student || student.state !== 'checked_in') return;
 
@@ -203,15 +231,25 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       type: 'check_out',
       timestamp: Date.now(),
     };
+
+    // See checkInStudent: changing the roster invalidates a prior comparison.
+    const invalidate = attendanceResult !== null;
+    const logs: AuditLog[] = [createAuditLog('student_checked_out', `${student.name} checked out.`)];
+    if (invalidate) {
+      logs.unshift(
+        createAuditLog('attendance_compared', 'Attendance changed after comparison; comparison reset.'),
+      );
+    }
+
     set({
       students: students.map((s) =>
         s.id === studentId ? { ...s, state: 'checked_out' } : s,
       ),
       attendanceEvents: [event, ...attendanceEvents],
-      auditLogs: [
-        createAuditLog('student_checked_out', `${student.name} checked out.`),
-        ...auditLogs,
-      ],
+      auditLogs: [...logs, ...auditLogs],
+      ...(invalidate
+        ? { attendanceResult: null, attendanceComparison: null, attendanceStale: true }
+        : null),
     });
   },
 
@@ -253,7 +291,9 @@ export const useMvpStore = create<MvpState>((set, get) => ({
    * active rear-verification alert.
    */
   confirmRearVerification: () => {
-    const { alerts, auditLogs } = get();
+    const { trip, alerts, auditLogs } = get();
+    // Verification steps are only valid once end-trip has been requested.
+    if (trip.state !== 'end_requested') return;
     const logs: AuditLog[] = [
       createAuditLog('rear_check_completed', 'Rear bus check confirmed by driver.'),
     ];
@@ -278,7 +318,8 @@ export const useMvpStore = create<MvpState>((set, get) => ({
    * completion; a clear result resolves any existing attendance alert.
    */
   runAttendanceComparison: () => {
-    const { students, alerts, auditLogs } = get();
+    const { trip, students, alerts, auditLogs } = get();
+    if (trip.state !== 'end_requested') return;
     const comparison = computeAttendanceComparison(students);
     const logs: AuditLog[] = [
       createAuditLog(
@@ -319,12 +360,40 @@ export const useMvpStore = create<MvpState>((set, get) => ({
     set({
       attendanceComparison: comparison,
       attendanceResult: comparison.result,
+      attendanceStale: false,
       alerts: nextAlerts,
       auditLogs: [...logs.reverse(), ...auditLogs],
     });
   },
 
-  setCameraScenario: (scenario) => set({ cameraScenario: scenario }),
+  /**
+   * Selecting a different scenario means different source frames. Any prior scan
+   * no longer applies, so it is reset and must be re-run before the camera gate
+   * can pass. In production, fresh camera frames likewise require fresh AI
+   * inference — a stale result must never satisfy the gate.
+   */
+  setCameraScenario: (scenario) => {
+    const { cameraScenario, cameraResult, cameraScanResults, auditLogs } = get();
+    if (scenario === cameraScenario) return;
+    const hadScan = cameraResult !== null || cameraScanResults.length > 0;
+    set({
+      cameraScenario: scenario,
+      ...(hadScan
+        ? {
+            cameraResult: null,
+            cameraScanResults: [],
+            cameraStale: true,
+            auditLogs: [
+              createAuditLog(
+                'camera_scan_completed',
+                'Camera scenario changed; previous scan reset.',
+              ),
+              ...auditLogs,
+            ],
+          }
+        : null),
+    });
+  },
 
   /**
    * Run the simulated 10-image cabin scan. This simulates the future AI camera
@@ -333,7 +402,8 @@ export const useMvpStore = create<MvpState>((set, get) => ({
    * active camera alert.
    */
   runSimulatedCameraScan: () => {
-    const { cameraScenario, alerts, auditLogs } = get();
+    const { trip, cameraScenario, alerts, auditLogs } = get();
+    if (trip.state !== 'end_requested') return;
     const outcome = computeCameraScan(cameraScenario);
     const logs: AuditLog[] = [
       createAuditLog(
@@ -369,6 +439,7 @@ export const useMvpStore = create<MvpState>((set, get) => ({
     set({
       cameraScanResults: outcome.results,
       cameraResult: outcome.passed ? 'passed' : 'failed',
+      cameraStale: false,
       alerts: nextAlerts,
       auditLogs: [...logs.reverse(), ...auditLogs],
     });
@@ -396,26 +467,46 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       ],
     };
 
+    // Resolving "after recheck" also clears the stale flag for that check, since
+    // the driver has confirmed the situation is handled.
     if (target.type === 'rear_verification_missing') patch.rearVerified = true;
-    if (target.type === 'attendance_mismatch') patch.attendanceResult = 'clear';
-    if (target.type === 'camera_possible_occupant') patch.cameraResult = 'passed';
+    if (target.type === 'attendance_mismatch') {
+      patch.attendanceResult = 'clear';
+      patch.attendanceStale = false;
+    }
+    if (target.type === 'camera_possible_occupant') {
+      patch.cameraResult = 'passed';
+      patch.cameraStale = false;
+    }
 
     set(patch);
   },
 
   /**
-   * Complete the trip. Guarded by the verification rules — if any check is
-   * outstanding or an alert is active, this is a no-op (the UI also disables the
-   * button). On success it records the trip summary used by the dashboard.
+   * Complete the trip. Two INDEPENDENT gates must both hold, and neither alone
+   * is sufficient to mark a bus safe:
+   *   1. Lifecycle: the trip must be in `end_requested` (started, then end
+   *      requested). This prevents completing a never-started trip by walking
+   *      the verification tab directly.
+   *   2. Safety checklist: rear verified, attendance + camera passed, no active
+   *      alert (`canCompleteTrip`).
+   * This is enforced here in the store (not only the UI) so the guard cannot be
+   * bypassed, and a future backend should re-enforce it server-side.
    */
   completeTrip: () => {
     const state = get();
+    if (state.trip.state !== 'end_requested') return;
     const checklist = selectChecklist(state);
     if (!canCompleteTrip(checklist)) return;
 
     const comparison = state.attendanceComparison;
     const completedAt = Date.now();
-    const wasRecheck = state.alerts.some((a) => a.status === 'resolved');
+    // "Recheck" means a genuine risk (attendance mismatch / camera occupant) was
+    // raised and resolved. The rear-verification alert is part of every trip, so
+    // it does not count toward the recheck label.
+    const wasRecheck = state.alerts.some(
+      (a) => a.status === 'resolved' && a.type !== 'rear_verification_missing',
+    );
 
     const summary: TripSummary = {
       id: state.trip.id,
@@ -450,8 +541,10 @@ export const useMvpStore = create<MvpState>((set, get) => ({
 
   /**
    * Preload one of the three demo scenarios so a manager can jump straight to
-   * the End Trip Verification flow. Each scenario starts an in-progress trip,
-   * sets up attendance, and selects the matching camera scenario.
+   * the End Trip Verification flow. Each scenario simulates the full
+   * pre-verification sequence (start -> check in/out -> request end), so it
+   * lands in `end_requested` with verification ready and the rear-check alert
+   * already raised — exactly the state the manual flow produces.
    */
   loadScenario: (scenario) => {
     const base = baselineState();
@@ -495,12 +588,18 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       students.forEach(checkOut);
     }
 
+    // End-trip has been requested but rear check is not yet done -> rear alert,
+    // matching what requestEndTrip() produces in the manual flow.
+    const rearAlert = buildAlert('rear_verification_missing');
+    logs.unshift(createAuditLog('alert_created', rearAlert.reason));
+
     set({
       ...base,
       students,
       attendanceEvents: events,
       auditLogs: logs,
-      trip: { ...base.trip, state: 'in_progress', startedAt: Date.now() },
+      alerts: [rearAlert],
+      trip: { ...base.trip, state: 'end_requested', startedAt: Date.now() },
       route: { ...base.route, status: 'in_progress', currentStopIndex: base.route.stops.length - 1 },
       cameraScenario: scenario === 'C' ? 'risk' : 'safe',
     });
@@ -530,8 +629,18 @@ export function selectChecklist(state: MvpState): VerificationChecklist {
   });
 }
 
+/**
+ * Verification actions (rear check, comparison, scan, complete) are only valid
+ * once end-trip has been requested. Before that, the verification tab shows a
+ * blocked-prerequisite state. This is the lifecycle half of the safety gate.
+ */
+export function selectCanUseVerification(state: MvpState): boolean {
+  return state.trip.state === 'end_requested';
+}
+
+/** Completion requires BOTH the lifecycle gate and the passed safety checklist. */
 export function selectCanCompleteTrip(state: MvpState): boolean {
-  return canCompleteTrip(selectChecklist(state));
+  return selectCanUseVerification(state) && canCompleteTrip(selectChecklist(state));
 }
 
 // ---------------------------------------------------------------------------

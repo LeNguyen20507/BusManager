@@ -1,13 +1,13 @@
 /**
  * End Trip Verification — the most important screen.
  *
- * The five-step safety checklist. The driver CANNOT complete the trip until:
- *   1. Rear verification is completed
- *   2. Attendance comparison passes
- *   3. Simulated camera scan passes
- *   4. No alert is active
- * Each step opens its own detail screen. "Complete Trip" stays disabled until
- * every gate passes (enforced both here and in the store's completeTrip()).
+ * Two independent gates protect completion (see store `completeTrip`):
+ *   - Lifecycle: the trip must be `end_requested` (started, then end requested).
+ *     Until then this screen is locked and shows a blocked-prerequisite state,
+ *     so a never-started trip cannot be completed by opening this tab directly.
+ *   - Safety checklist: the driver CANNOT complete the trip until rear
+ *     verification is done, attendance + camera scan pass, and no alert is
+ *     active. Each step opens its own detail screen.
  */
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -24,6 +24,7 @@ import { messages } from '@/constants/copy';
 import { spacing, typography } from '@/constants/theme';
 import {
   selectCanCompleteTrip,
+  selectCanUseVerification,
   useActiveAlerts,
   useChecklist,
   useMvpStore,
@@ -35,6 +36,7 @@ export function EndTripVerificationScreen({
 }: VerificationScreenProps<'EndTripVerification'>) {
   const checklist = useChecklist();
   const canComplete = useMvpStore(selectCanCompleteTrip);
+  const canUseVerification = useMvpStore(selectCanUseVerification);
   const activeAlerts = useActiveAlerts();
   const tripState = useMvpStore((s) => s.trip.state);
   const completeTrip = useMvpStore((s) => s.completeTrip);
@@ -55,6 +57,43 @@ export function EndTripVerificationScreen({
           variant="secondary"
           onPress={() => navigation.navigate('Logs')}
         />
+      </Screen>
+    );
+  }
+
+  // Lifecycle gate: verification is locked until end-trip has been requested.
+  if (!canUseVerification) {
+    const prerequisite =
+      tripState === 'not_started'
+        ? 'No active trip. Start a trip from Driver Home, then request End Trip to begin verification.'
+        : 'Trip in progress. Request End Trip from Driver Home to begin the safety verification.';
+    return (
+      <Screen>
+        <SectionCard
+          title="Verification locked"
+          trailing={<StatusBadge status="pending" label="Blocked" />}
+        >
+          <Text style={typography.body}>{prerequisite}</Text>
+          <View style={styles.stepsHint}>
+            <Text style={typography.caption}>Required order:</Text>
+            <Text style={typography.bodyMuted}>1. Start Trip</Text>
+            <Text style={typography.bodyMuted}>2. Request End Trip</Text>
+            <Text style={typography.bodyMuted}>3. Complete the safety checklist below</Text>
+          </View>
+          <AppButton
+            label="Go to Driver Home"
+            onPress={() => navigation.navigate('Driver')}
+            style={{ marginTop: spacing.md }}
+          />
+        </SectionCard>
+
+        {/* The checklist is shown disabled so the manager can preview the steps. */}
+        <SectionCard title="Safety checklist" subtitle="Available after End Trip is requested.">
+          <ChecklistItem index={1} title="Rear verification / alarm" status="pending" disabled />
+          <ChecklistItem index={2} title="Attendance comparison" status="pending" disabled />
+          <ChecklistItem index={3} title="Simulated camera scan" status="pending" disabled />
+          <ChecklistItem index={4} title="Alert status" status="pending" disabled />
+        </SectionCard>
       </Screen>
     );
   }
@@ -108,7 +147,9 @@ export function EndTripVerificationScreen({
         />
         {!canComplete && (
           <View style={styles.blockedNote}>
-            <Text style={[typography.caption, styles.blockedText]}>{messages.tripBlocked}</Text>
+            <Text style={[typography.caption, styles.blockedText]}>
+              Complete every checklist step and clear all active alerts to enable completion.
+            </Text>
           </View>
         )}
       </View>
@@ -133,5 +174,9 @@ const styles = StyleSheet.create({
     color: colors.warning,
     textAlign: 'center',
     fontWeight: '600',
+  },
+  stepsHint: {
+    marginTop: spacing.md,
+    gap: 2,
   },
 });

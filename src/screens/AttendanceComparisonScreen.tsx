@@ -29,6 +29,7 @@ export function AttendanceComparisonScreen({
 }: VerificationScreenProps<'AttendanceComparison'>) {
   const comparison = useMvpStore((s) => s.attendanceComparison);
   const result = useMvpStore((s) => s.attendanceResult);
+  const stale = useMvpStore((s) => s.attendanceStale);
   const runComparison = useMvpStore((s) => s.runAttendanceComparison);
 
   return (
@@ -40,6 +41,13 @@ export function AttendanceComparisonScreen({
           result ? <StatusBadge status={result === 'clear' ? 'clear' : 'mismatch'} /> : undefined
         }
       >
+        {/* Attendance changed since the last comparison -> result was reset. */}
+        {stale && (
+          <View style={styles.staleNote}>
+            <Text style={styles.staleText}>Attendance changed. Re-run comparison required.</Text>
+          </View>
+        )}
+
         {comparison ? (
           <>
             <View style={styles.counts}>
@@ -151,5 +159,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.md,
     marginTop: spacing.md,
+  },
+  staleNote: {
+    backgroundColor: colors.warningSoft,
+    borderRadius: 12,
+    padding: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  staleText: {
+    color: colors.warning,
+    fontWeight: '700',
+    fontSize: 13,
   },
 });

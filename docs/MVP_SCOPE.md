@@ -47,34 +47,76 @@ Implemented screens:
 - No parent app, no notifications, no maps/GPS.
 - State is not persisted — restarting the app resets the demo.
 
+## Behavior rules (safety logic)
+
+These rules are enforced in the store/services (not just the UI):
+
+- **Two-gate completion.** A trip can only be completed when **both** hold:
+  1. **Lifecycle:** the trip is `end_requested` (it was started, then end-trip
+     requested). Opening the Verification tab on a fresh app shows a
+     blocked-prerequisite state and cannot complete anything.
+  2. **Safety checklist:** rear verified, attendance comparison passed, camera
+     scan passed, and no active alert.
+- **Verification actions are lifecycle-gated.** Rear verification, attendance
+  comparison, and the camera scan are no-ops (and locked in the UI) until
+  end-trip is requested.
+- **Attendance changes invalidate the comparison.** Checking a student in/out
+  after a comparison has run resets the comparison to *not run*; the checklist
+  item returns to pending and the UI shows "Attendance changed. Re-run
+  comparison required." (An audit entry records the reset.)
+- **Scenario changes invalidate the camera scan.** Switching safe ↔ risk after a
+  scan clears the previous result; the checklist item returns to pending and the
+  UI shows "Scenario changed. Re-run simulated scan required."
+- **Attendance/check-out logic respects trip state.** Check-in/out is only
+  available while a trip is active (`in_progress` or `end_requested`).
+
 ## How to demo the 3 scenarios
 
-Open **Driver Home → Demo scenarios**. Each button preloads state and jumps to
-**End Trip Verification**. From there, work the checklist top to bottom.
+Open **Driver Home → Demo scenarios**. Each button simulates the full
+pre-verification sequence (start → check in/out → request end), so it lands in
+the **End Trip Verification** screen ready to work, with the rear-check alert
+already raised. From there, work the checklist top to bottom.
+
+> To demo the manual flow instead: Driver Home → **Start Trip** → check students
+> in/out (Attendance) → **Request End Trip** → work the checklist.
+
+> Note: every preloaded scenario starts with one active **rear-verification
+> alert** (because end-trip was requested before the rear check). Confirming the
+> rear check in step 1 resolves it.
 
 ### Scenario A — Successful trip
 1. Tap **A — Successful trip** (3 in, 3 out, camera = safe).
-2. Step 1 **Rear verification** → *Confirm Rear Bus Check*.
+2. Step 1 **Rear verification** → *Confirm Rear Bus Check* (resolves the rear alert).
 3. Step 2 **Attendance comparison** → *Run comparison* → **Clear**.
 4. Step 3 **Simulated camera scan** → *Run Simulated Scan* → **Passed**.
-5. Step 4 **Alert status** shows none active.
+5. Step 4 **Alert status** now shows none active.
 6. **Complete Trip** is enabled → tap it → success. Check **Dashboard** / **Logs**.
 
 ### Scenario B — Attendance mismatch
 1. Tap **B — Attendance mismatch** (3 in, 2 out).
-2. **Attendance comparison** → *Run comparison* → **Mismatch** + alert raised.
-3. **Complete Trip** stays disabled (blocked).
-4. Resolve either way:
-   - Go to **Attendance → Check-out**, check out the missing student, then
-     re-run the comparison; **or**
+2. Step 1 **Rear verification** → *Confirm Rear Bus Check*.
+3. **Attendance comparison** → *Run comparison* → **Mismatch** + alert raised.
+4. **Complete Trip** stays disabled (blocked).
+5. Resolve either way:
+   - Go to **Attendance → Check-out**, check out the missing student. The
+     comparison is now marked stale ("Re-run comparison required") — go back and
+     *Run comparison* again → **Clear**; **or**
    - Open **Alerts** and *Resolve after recheck*.
-5. Finish rear verification + camera scan → **Complete Trip** enabled.
+6. Finish the camera scan → **Complete Trip** enabled.
 
 ### Scenario C — Camera risk
 1. Tap **C — Camera risk** (attendance clear, camera = risk).
-2. Rear verification → confirm. Attendance comparison → **Clear**.
+2. Step 1 **Rear verification** → confirm. **Attendance comparison** → *Run* → **Clear**.
 3. **Simulated camera scan** → *Run Simulated Scan* → one **Possible Occupant**
    frame → critical alert, completion blocked.
-4. Resolve via **Alerts → Resolve after recheck**, or switch the scenario mode to
-   *Safe* and *Re-run Simulated Scan*.
+4. Resolve either way:
+   - **Alerts → Resolve after recheck**; **or**
+   - Switch the scenario mode to *Safe* (this resets the prior result and shows
+     "Re-run simulated scan required") → *Run Simulated Scan* → **Passed**.
 5. **Complete Trip** enabled → tap it.
+
+### Fresh-app block (safety check)
+On a fresh app, open the **Verification** tab without starting a trip: it shows
+"Verification locked" with the required order (Start Trip → Request End Trip →
+checklist). The checklist is disabled and **Complete Trip** is unavailable, so a
+never-started trip can never be marked completed.

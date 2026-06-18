@@ -42,4 +42,6 @@ The store actions are named to map 1:1 onto endpoints (`startTrip` ->
 intended migration is: keep the action names, replace their bodies with API
 calls, and keep the business logic in `src/services/` as the client-side guard.
 
-See [`TODO_BACKEND.md`](TODO_BACKEND.md) for the ordered work list.
+See [`TODO_BACKEND.md`](TODO_BACKEND.md) for the ordered work list, and the
+**MVP → production replacement** table in the root [`README.md`](../README.md)
+for how each simulated MVP component maps to its production equivalent.
