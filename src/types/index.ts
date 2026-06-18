@@ -1,0 +1,193 @@
+/**
+ * Shared data model for the BusManager MVP.
+ *
+ * These types describe the *domain*, independent of how data is stored. In this
+ * MVP the data lives in the local Zustand store (see `src/state/useMvpStore.ts`)
+ * and is seeded from demo data. A future backend should expose the same shapes
+ * over its API so screens and services do not need to change.
+ *
+ * See `backend/FUTURE_DATABASE_SCHEMA.md` for the matching table design.
+ */
+
+// ---------------------------------------------------------------------------
+// People & vehicles
+// ---------------------------------------------------------------------------
+
+export interface Driver {
+  id: string;
+  name: string;
+  /** e.g. employee / license reference shown for accountability. */
+  licenseId: string;
+}
+
+export interface Bus {
+  id: string;
+  /** Human-facing identifier, e.g. "BUS-12". */
+  code: string;
+  plateNumber: string;
+  capacity: number;
+}
+
+// ---------------------------------------------------------------------------
+// Route & stops
+// ---------------------------------------------------------------------------
+
+export interface Stop {
+  id: string;
+  name: string;
+  /** Order along the route, starting at 0. */
+  order: number;
+}
+
+export type RouteStatus = 'not_started' | 'in_progress' | 'completed';
+
+export interface Route {
+  id: string;
+  name: string;
+  stops: Stop[];
+  status: RouteStatus;
+  /** Index into `stops` for the bus's current position on the simulated route. */
+  currentStopIndex: number;
+}
+
+// ---------------------------------------------------------------------------
+// Students & attendance
+// ---------------------------------------------------------------------------
+
+export type AttendanceState = 'expected' | 'checked_in' | 'checked_out';
+
+export interface Student {
+  id: string;
+  name: string;
+  /** The stop where this student is assigned to board / alight. */
+  assignedStopId: string;
+  state: AttendanceState;
+}
+
+export type AttendanceEventType = 'check_in' | 'check_out';
+
+/** A single attendance action, captured for the audit trail. */
+export interface AttendanceEvent {
+  id: string;
+  studentId: string;
+  studentName: string;
+  type: AttendanceEventType;
+  timestamp: number;
+}
+
+// ---------------------------------------------------------------------------
+// Verification (end-of-trip safety checklist)
+// ---------------------------------------------------------------------------
+
+export type CheckStatus = 'pending' | 'passed' | 'failed';
+
+/** The five steps of the end-trip safety checklist. */
+export interface VerificationChecklist {
+  rearVerification: CheckStatus;
+  attendanceComparison: CheckStatus;
+  cameraScan: CheckStatus;
+  /** "passed" means no active alert blocks completion. */
+  alertStatus: CheckStatus;
+  tripCompletion: CheckStatus;
+}
+
+// ---------------------------------------------------------------------------
+// Simulated camera scan
+// ---------------------------------------------------------------------------
+
+/**
+ * Output contract for a single simulated camera frame.
+ *
+ * Future AI integration: replace the deterministic scenario result with real
+ * camera frame capture + edge inference, but keep this same output contract.
+ */
+export type ScanFinding = 'empty' | 'possible_occupant' | 'suspicious_object';
+
+export interface CameraScanResult {
+  id: string;
+  /** Human label for the camera angle / seat zone, e.g. "Rear Left Row 4". */
+  cameraAngle: string;
+  finding: ScanFinding;
+  /** 0–1 simulated confidence. Optional and clearly not from a real model. */
+  confidence?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Alerts
+// ---------------------------------------------------------------------------
+
+export type AlertType =
+  | 'rear_verification_missing'
+  | 'attendance_mismatch'
+  | 'camera_possible_occupant';
+
+export type AlertSeverity = 'warning' | 'critical';
+
+export type AlertStatus = 'active' | 'resolved';
+
+export interface Alert {
+  id: string;
+  type: AlertType;
+  severity: AlertSeverity;
+  reason: string;
+  /** What the driver must do to clear the alert. */
+  requiredAction: string;
+  status: AlertStatus;
+  createdAt: number;
+  resolvedAt?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+export type AuditEventType =
+  | 'trip_started'
+  | 'student_checked_in'
+  | 'student_checked_out'
+  | 'rear_check_completed'
+  | 'attendance_compared'
+  | 'camera_scan_completed'
+  | 'alert_created'
+  | 'alert_resolved'
+  | 'trip_completed';
+
+/** An immutable-style record of something that happened during a trip. */
+export interface AuditLog {
+  id: string;
+  type: AuditEventType;
+  message: string;
+  timestamp: number;
+}
+
+// ---------------------------------------------------------------------------
+// Trip
+// ---------------------------------------------------------------------------
+
+export type TripState =
+  | 'not_started'
+  | 'in_progress'
+  | 'end_requested'
+  | 'completed';
+
+export interface Trip {
+  id: string;
+  routeId: string;
+  busId: string;
+  driverId: string;
+  state: TripState;
+  startedAt?: number;
+  completedAt?: number;
+  /** Last attendance comparison outcome, for the dashboard summary. */
+  lastVerificationResult?: 'clear' | 'mismatch' | 'camera_risk';
+}
+
+/** A finished trip, kept for the dashboard "recent trips" list. */
+export interface TripSummary {
+  id: string;
+  routeName: string;
+  completedAt: number;
+  result: 'completed_clear' | 'completed_after_recheck';
+  studentsCheckedIn: number;
+  studentsCheckedOut: number;
+}

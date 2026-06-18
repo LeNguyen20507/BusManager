@@ -1,0 +1,568 @@
+/**
+ * useMvpStore — the single source of truth for the MVP.
+ *
+ * This Zustand store holds all app state on-device (no backend) and exposes the
+ * named actions used across screens. Business logic lives in `src/services`;
+ * the store coordinates state changes and records audit entries.
+ *
+ * Future backend integration: replace these actions' bodies with API calls
+ * (see `backend/API_CONTRACT.md`). The action names and shapes are designed to
+ * map 1:1 onto future endpoints (startTrip -> POST /trips/start, etc.).
+ *
+ * State is intentionally NOT persisted in this MVP — restarting the app resets
+ * the demo. AsyncStorage is available if persistence is wanted later.
+ */
+import { useMemo } from 'react';
+import { create } from 'zustand';
+
+import { type CameraScenarioId } from '@/data/cameraScanScenarios';
+import {
+  buildInitialRoster,
+  buildInitialRoute,
+  demoBus,
+  demoDriver,
+} from '@/data/demoData';
+import { disclaimers, messages } from '@/constants/copy';
+import {
+  runAttendanceComparison as computeAttendanceComparison,
+  type AttendanceComparison,
+} from '@/services/attendanceService';
+import { createAuditLog } from '@/services/auditLogService';
+import { runSimulatedCameraScan as computeCameraScan } from '@/services/cameraScanService';
+import { generateId } from '@/services/ids';
+import {
+  buildAlert,
+  canCompleteTrip,
+  deriveChecklist,
+} from '@/services/verificationService';
+import type {
+  Alert,
+  AttendanceEvent,
+  AuditLog,
+  Bus,
+  CameraScanResult,
+  Driver,
+  Route,
+  Student,
+  Trip,
+  TripSummary,
+  VerificationChecklist,
+} from '@/types';
+
+// ---------------------------------------------------------------------------
+// Demo scenario presets (Section 6 of the brief)
+// ---------------------------------------------------------------------------
+
+export type DemoScenarioId = 'A' | 'B' | 'C';
+
+export const demoScenarioLabels: Record<DemoScenarioId, string> = {
+  A: 'A — Successful trip',
+  B: 'B — Attendance mismatch',
+  C: 'C — Camera risk',
+};
+
+// ---------------------------------------------------------------------------
+// Store shape
+// ---------------------------------------------------------------------------
+
+interface MvpState {
+  // Reference data
+  driver: Driver;
+  bus: Bus;
+  route: Route;
+  students: Student[];
+
+  // Trip + verification state
+  trip: Trip;
+  rearVerified: boolean;
+  attendanceResult: 'clear' | 'mismatch' | null;
+  attendanceComparison: AttendanceComparison | null;
+  cameraResult: 'passed' | 'failed' | null;
+  cameraScanResults: CameraScanResult[];
+  cameraScenario: CameraScenarioId;
+
+  // Records
+  attendanceEvents: AttendanceEvent[];
+  alerts: Alert[];
+  auditLogs: AuditLog[];
+  recentTrips: TripSummary[];
+
+  // Actions — names map to future backend endpoints
+  startTrip: () => void;
+  advanceStop: () => void;
+  checkInStudent: (studentId: string) => void;
+  checkOutStudent: (studentId: string) => void;
+  requestEndTrip: () => void;
+  confirmRearVerification: () => void;
+  runAttendanceComparison: () => void;
+  setCameraScenario: (scenario: CameraScenarioId) => void;
+  runSimulatedCameraScan: () => void;
+  resolveAlert: (alertId: string) => void;
+  completeTrip: () => void;
+  reset: () => void;
+  loadScenario: (scenario: DemoScenarioId) => void;
+}
+
+function freshTrip(): Trip {
+  return {
+    id: generateId('trip'),
+    routeId: 'route-1',
+    busId: demoBus.id,
+    driverId: demoDriver.id,
+    state: 'not_started',
+  };
+}
+
+/** The clean baseline used by `reset()` and the constructor. */
+function baselineState() {
+  return {
+    route: buildInitialRoute(),
+    students: buildInitialRoster(),
+    trip: freshTrip(),
+    rearVerified: false,
+    attendanceResult: null,
+    attendanceComparison: null,
+    cameraResult: null,
+    cameraScanResults: [],
+    cameraScenario: 'safe' as CameraScenarioId,
+    attendanceEvents: [],
+    alerts: [],
+    auditLogs: [],
+  };
+}
+
+export const useMvpStore = create<MvpState>((set, get) => ({
+  driver: demoDriver,
+  bus: demoBus,
+  ...baselineState(),
+  recentTrips: [],
+
+  // -------------------------------------------------------------------------
+  // Trip lifecycle
+  // -------------------------------------------------------------------------
+
+  /**
+   * Start Trip begins the simulated route and creates an audit log event. In
+   * production this would also notify the backend that the bus is active.
+   */
+  startTrip: () => {
+    const { trip, route, auditLogs } = get();
+    if (trip.state !== 'not_started') return;
+    set({
+      trip: { ...trip, state: 'in_progress', startedAt: Date.now() },
+      route: { ...route, status: 'in_progress' },
+      auditLogs: [createAuditLog('trip_started', `Trip started on ${route.name}.`), ...auditLogs],
+    });
+  },
+
+  /** Advance the simulated bus to the next stop along the route. */
+  advanceStop: () => {
+    const { route } = get();
+    const lastIndex = route.stops.length - 1;
+    if (route.currentStopIndex >= lastIndex) return;
+    set({ route: { ...route, currentStopIndex: route.currentStopIndex + 1 } });
+  },
+
+  // -------------------------------------------------------------------------
+  // Attendance capture
+  // -------------------------------------------------------------------------
+
+  checkInStudent: (studentId) => {
+    const { students, attendanceEvents, auditLogs } = get();
+    const student = students.find((s) => s.id === studentId);
+    if (!student || student.state !== 'expected') return;
+
+    const event: AttendanceEvent = {
+      id: generateId('att'),
+      studentId,
+      studentName: student.name,
+      type: 'check_in',
+      timestamp: Date.now(),
+    };
+    set({
+      students: students.map((s) =>
+        s.id === studentId ? { ...s, state: 'checked_in' } : s,
+      ),
+      attendanceEvents: [event, ...attendanceEvents],
+      auditLogs: [
+        createAuditLog('student_checked_in', `${student.name} checked in.`),
+        ...auditLogs,
+      ],
+    });
+  },
+
+  checkOutStudent: (studentId) => {
+    const { students, attendanceEvents, auditLogs } = get();
+    const student = students.find((s) => s.id === studentId);
+    if (!student || student.state !== 'checked_in') return;
+
+    const event: AttendanceEvent = {
+      id: generateId('att'),
+      studentId,
+      studentName: student.name,
+      type: 'check_out',
+      timestamp: Date.now(),
+    };
+    set({
+      students: students.map((s) =>
+        s.id === studentId ? { ...s, state: 'checked_out' } : s,
+      ),
+      attendanceEvents: [event, ...attendanceEvents],
+      auditLogs: [
+        createAuditLog('student_checked_out', `${student.name} checked out.`),
+        ...auditLogs,
+      ],
+    });
+  },
+
+  // -------------------------------------------------------------------------
+  // End-trip verification flow
+  // -------------------------------------------------------------------------
+
+  /**
+   * Request End Trip moves the trip into verification. If the rear check is not
+   * yet done, a rear-verification alert is raised so the response layer (Alert
+   * screen) reflects the outstanding risk and blocks completion.
+   */
+  requestEndTrip: () => {
+    const { trip, rearVerified, alerts, auditLogs } = get();
+    if (trip.state !== 'in_progress') return;
+
+    let nextAlerts = alerts;
+    let nextLogs = auditLogs;
+    const hasRearAlert = alerts.some(
+      (a) => a.type === 'rear_verification_missing' && a.status === 'active',
+    );
+    if (!rearVerified && !hasRearAlert) {
+      const alert = buildAlert('rear_verification_missing');
+      nextAlerts = [alert, ...alerts];
+      nextLogs = [createAuditLog('alert_created', alert.reason), ...auditLogs];
+    }
+
+    set({
+      trip: { ...trip, state: 'end_requested' },
+      alerts: nextAlerts,
+      auditLogs: nextLogs,
+    });
+  },
+
+  /**
+   * Future hardware integration: this represents pressing a rear-mounted alarm
+   * button or scanning a QR code at the back of the bus. It exists to force a
+   * physical walkthrough before trip completion. Confirming it resolves any
+   * active rear-verification alert.
+   */
+  confirmRearVerification: () => {
+    const { alerts, auditLogs } = get();
+    const logs: AuditLog[] = [
+      createAuditLog('rear_check_completed', 'Rear bus check confirmed by driver.'),
+    ];
+
+    const nextAlerts = alerts.map((a) => {
+      if (a.type === 'rear_verification_missing' && a.status === 'active') {
+        logs.push(createAuditLog('alert_resolved', 'Rear verification alert resolved.'));
+        return { ...a, status: 'resolved' as const, resolvedAt: Date.now() };
+      }
+      return a;
+    });
+
+    set({
+      rearVerified: true,
+      alerts: nextAlerts,
+      auditLogs: [...logs.reverse(), ...auditLogs],
+    });
+  },
+
+  /**
+   * Compare check-in vs check-out. A mismatch raises a warning alert and blocks
+   * completion; a clear result resolves any existing attendance alert.
+   */
+  runAttendanceComparison: () => {
+    const { students, alerts, auditLogs } = get();
+    const comparison = computeAttendanceComparison(students);
+    const logs: AuditLog[] = [
+      createAuditLog(
+        'attendance_compared',
+        comparison.result === 'clear'
+          ? messages.attendanceClear
+          : `${messages.attendanceMismatch} (${comparison.missingCheckout
+              .map((s) => s.name)
+              .join(', ')})`,
+      ),
+    ];
+
+    let nextAlerts = alerts;
+    if (comparison.result === 'mismatch') {
+      const alreadyActive = alerts.some(
+        (a) => a.type === 'attendance_mismatch' && a.status === 'active',
+      );
+      if (!alreadyActive) {
+        const names = comparison.missingCheckout.map((s) => s.name).join(', ');
+        const alert = buildAlert(
+          'attendance_mismatch',
+          `${messages.attendanceMismatch} Missing checkout: ${names}.`,
+        );
+        nextAlerts = [alert, ...alerts];
+        logs.push(createAuditLog('alert_created', alert.reason));
+      }
+    } else {
+      // Clear -> resolve any active attendance alert.
+      nextAlerts = alerts.map((a) => {
+        if (a.type === 'attendance_mismatch' && a.status === 'active') {
+          logs.push(createAuditLog('alert_resolved', 'Attendance mismatch resolved.'));
+          return { ...a, status: 'resolved' as const, resolvedAt: Date.now() };
+        }
+        return a;
+      });
+    }
+
+    set({
+      attendanceComparison: comparison,
+      attendanceResult: comparison.result,
+      alerts: nextAlerts,
+      auditLogs: [...logs.reverse(), ...auditLogs],
+    });
+  },
+
+  setCameraScenario: (scenario) => set({ cameraScenario: scenario }),
+
+  /**
+   * Run the simulated 10-image cabin scan. This simulates the future AI camera
+   * system — no real inference happens. A possible-occupant result raises a
+   * critical alert and blocks completion; an all-clear result resolves any
+   * active camera alert.
+   */
+  runSimulatedCameraScan: () => {
+    const { cameraScenario, alerts, auditLogs } = get();
+    const outcome = computeCameraScan(cameraScenario);
+    const logs: AuditLog[] = [
+      createAuditLog(
+        'camera_scan_completed',
+        outcome.passed ? messages.cameraClear : messages.cameraRiskDetected,
+      ),
+    ];
+
+    let nextAlerts = alerts;
+    if (!outcome.passed) {
+      const alreadyActive = alerts.some(
+        (a) => a.type === 'camera_possible_occupant' && a.status === 'active',
+      );
+      if (!alreadyActive) {
+        const frames = outcome.riskFrames.map((f) => f.cameraAngle).join(', ');
+        const alert = buildAlert(
+          'camera_possible_occupant',
+          `${messages.cameraRiskDetected} Frame(s): ${frames}.`,
+        );
+        nextAlerts = [alert, ...alerts];
+        logs.push(createAuditLog('alert_created', alert.reason));
+      }
+    } else {
+      nextAlerts = alerts.map((a) => {
+        if (a.type === 'camera_possible_occupant' && a.status === 'active') {
+          logs.push(createAuditLog('alert_resolved', 'Camera scan alert resolved.'));
+          return { ...a, status: 'resolved' as const, resolvedAt: Date.now() };
+        }
+        return a;
+      });
+    }
+
+    set({
+      cameraScanResults: outcome.results,
+      cameraResult: outcome.passed ? 'passed' : 'failed',
+      alerts: nextAlerts,
+      auditLogs: [...logs.reverse(), ...auditLogs],
+    });
+  },
+
+  /**
+   * Resolve an alert "after simulated correction". Resolving updates the related
+   * verification state so the trip can proceed:
+   *  - rear alert      -> mark rear verified
+   *  - attendance alert-> treat attendance as clear (recheck complete)
+   *  - camera alert    -> treat scan as passed (recheck complete)
+   */
+  resolveAlert: (alertId) => {
+    const { alerts, auditLogs } = get();
+    const target = alerts.find((a) => a.id === alertId);
+    if (!target || target.status !== 'active') return;
+
+    const patch: Partial<MvpState> = {
+      alerts: alerts.map((a) =>
+        a.id === alertId ? { ...a, status: 'resolved', resolvedAt: Date.now() } : a,
+      ),
+      auditLogs: [
+        createAuditLog('alert_resolved', `Resolved: ${target.reason}`),
+        ...auditLogs,
+      ],
+    };
+
+    if (target.type === 'rear_verification_missing') patch.rearVerified = true;
+    if (target.type === 'attendance_mismatch') patch.attendanceResult = 'clear';
+    if (target.type === 'camera_possible_occupant') patch.cameraResult = 'passed';
+
+    set(patch);
+  },
+
+  /**
+   * Complete the trip. Guarded by the verification rules — if any check is
+   * outstanding or an alert is active, this is a no-op (the UI also disables the
+   * button). On success it records the trip summary used by the dashboard.
+   */
+  completeTrip: () => {
+    const state = get();
+    const checklist = selectChecklist(state);
+    if (!canCompleteTrip(checklist)) return;
+
+    const comparison = state.attendanceComparison;
+    const completedAt = Date.now();
+    const wasRecheck = state.alerts.some((a) => a.status === 'resolved');
+
+    const summary: TripSummary = {
+      id: state.trip.id,
+      routeName: state.route.name,
+      completedAt,
+      result: wasRecheck ? 'completed_after_recheck' : 'completed_clear',
+      studentsCheckedIn: comparison?.checkedInCount ?? 0,
+      studentsCheckedOut: comparison?.checkedOutCount ?? 0,
+    };
+
+    set({
+      trip: {
+        ...state.trip,
+        state: 'completed',
+        completedAt,
+        lastVerificationResult: 'clear',
+      },
+      route: { ...state.route, status: 'completed' },
+      recentTrips: [summary, ...state.recentTrips].slice(0, 10),
+      auditLogs: [
+        createAuditLog('trip_completed', messages.tripCompleted),
+        ...state.auditLogs,
+      ],
+    });
+  },
+
+  // -------------------------------------------------------------------------
+  // Demo controls
+  // -------------------------------------------------------------------------
+
+  reset: () => set({ ...baselineState() }),
+
+  /**
+   * Preload one of the three demo scenarios so a manager can jump straight to
+   * the End Trip Verification flow. Each scenario starts an in-progress trip,
+   * sets up attendance, and selects the matching camera scenario.
+   */
+  loadScenario: (scenario) => {
+    const base = baselineState();
+    const students = base.students.map((s) => ({ ...s }));
+    const events: AttendanceEvent[] = [];
+    const logs: AuditLog[] = [createAuditLog('trip_started', `Trip started on ${base.route.name}.`)];
+
+    const checkIn = (s: Student) => {
+      s.state = 'checked_in';
+      events.unshift({
+        id: generateId('att'),
+        studentId: s.id,
+        studentName: s.name,
+        type: 'check_in',
+        timestamp: Date.now(),
+      });
+      logs.unshift(createAuditLog('student_checked_in', `${s.name} checked in.`));
+    };
+    const checkOut = (s: Student) => {
+      s.state = 'checked_out';
+      events.unshift({
+        id: generateId('att'),
+        studentId: s.id,
+        studentName: s.name,
+        type: 'check_out',
+        timestamp: Date.now(),
+      });
+      logs.unshift(createAuditLog('student_checked_out', `${s.name} checked out.`));
+    };
+
+    // All scenarios board every student.
+    students.forEach(checkIn);
+
+    if (scenario === 'A') {
+      students.forEach(checkOut);
+    } else if (scenario === 'B') {
+      // Leave the last student checked in -> attendance mismatch.
+      students.slice(0, -1).forEach(checkOut);
+    } else {
+      // Scenario C: attendance is clear, but the camera scenario carries risk.
+      students.forEach(checkOut);
+    }
+
+    set({
+      ...base,
+      students,
+      attendanceEvents: events,
+      auditLogs: logs,
+      trip: { ...base.trip, state: 'in_progress', startedAt: Date.now() },
+      route: { ...base.route, status: 'in_progress', currentStopIndex: base.route.stops.length - 1 },
+      cameraScenario: scenario === 'C' ? 'risk' : 'safe',
+    });
+  },
+}));
+
+// ---------------------------------------------------------------------------
+// Selectors — derived values used across screens. Pure functions of state.
+// ---------------------------------------------------------------------------
+
+/** Number of students currently on board (checked in, not yet checked out). */
+export function selectOnboardCount(state: MvpState): number {
+  return state.students.filter((s) => s.state === 'checked_in').length;
+}
+
+export function selectActiveAlerts(state: MvpState): Alert[] {
+  return state.alerts.filter((a) => a.status === 'active');
+}
+
+/** Derive the five-step end-trip checklist from current state. */
+export function selectChecklist(state: MvpState): VerificationChecklist {
+  return deriveChecklist({
+    rearVerified: state.rearVerified,
+    attendanceResult: state.attendanceResult,
+    cameraResult: state.cameraResult,
+    hasActiveAlert: selectActiveAlerts(state).length > 0,
+  });
+}
+
+export function selectCanCompleteTrip(state: MvpState): boolean {
+  return canCompleteTrip(selectChecklist(state));
+}
+
+// ---------------------------------------------------------------------------
+// Derived hooks
+//
+// `selectChecklist` / `selectActiveAlerts` build new objects/arrays, so using
+// them directly as Zustand selectors would return a new reference every render.
+// These hooks select stable inputs and memoize the derived value instead.
+// ---------------------------------------------------------------------------
+
+export function useActiveAlerts(): Alert[] {
+  const alerts = useMvpStore((s) => s.alerts);
+  return useMemo(() => alerts.filter((a) => a.status === 'active'), [alerts]);
+}
+
+export function useChecklist(): VerificationChecklist {
+  const rearVerified = useMvpStore((s) => s.rearVerified);
+  const attendanceResult = useMvpStore((s) => s.attendanceResult);
+  const cameraResult = useMvpStore((s) => s.cameraResult);
+  const alerts = useMvpStore((s) => s.alerts);
+  return useMemo(
+    () =>
+      deriveChecklist({
+        rearVerified,
+        attendanceResult,
+        cameraResult,
+        hasActiveAlert: alerts.some((a) => a.status === 'active'),
+      }),
+    [rearVerified, attendanceResult, cameraResult, alerts],
+  );
+}
+
+/** Disclaimers re-exported for screens that show the honesty/labeling copy. */
+export { disclaimers };
