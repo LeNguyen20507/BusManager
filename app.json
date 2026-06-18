@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "BusManager",
+    "slug": "busmanager",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "busmanager",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1B3B"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.busmanager.mvp"
+    },
+    "android": {
+      "package": "com.busmanager.mvp",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1B3B"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}
