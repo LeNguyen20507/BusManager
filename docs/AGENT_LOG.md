@@ -4,6 +4,69 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-18 — Product polish + docs follow-up (Claude)
+
+### Summary
+
+Implemented the post-audit polish items. Preserved Codex's prior patch (audit
+events `route_advanced` / `end_trip_requested`, `advanceStop` guard + log,
+`requestEndTrip` log, AuditLog color map) — verified it still type-checks and
+bundles. No scope added: still UI-first, local-first, no backend/AI/hardware.
+
+### Improvements addressed
+
+1. **Attendance file / Excel simulation clarity.** Added `docs/sample_attendance.csv`
+   (manager-openable), `docs/ATTENDANCE_FILE_SIMULATION.md` (column mapping +
+   production replacement), and `src/data/sampleAttendanceRows.ts` (typed rows +
+   illustrative `sampleAttendanceRowToStudent` mapping; NOT wired into the app).
+   README + MVP_SCOPE point to them.
+2. **Camera scan demo polish.** Added a third deterministic mode `suspicious`
+   (one `suspicious_object` frame). Intentional completion behavior:
+   `possible_occupant` still BLOCKS (critical alert); `suspicious_object` is a
+   **non-blocking warning** (scan passes, surfaced in UI + audit). Documented the
+   decision. No real AI; still deterministic local scenarios.
+3. **Dashboard current verification state.** Added store selector
+   `selectCurrentVerificationStatus` (camera risk > attendance mismatch > pending
+   > ready/clear, reflecting the live trip). Dashboard now shows a live
+   "Verification" status badge instead of only the last completed result. Logic
+   lives in the selector, not the screen.
+4. **Backend docs two-gate wording.** `API_CONTRACT.md` + `TODO_BACKEND.md` now
+   state the server must enforce BOTH gates (lifecycle `end_requested` AND the
+   safety checklist) and that `canCompleteTrip` alone is insufficient; verification
+   writes are lifecycle-gated; camera scenario now includes `suspicious`.
+5. **Docs refresh.** README is now the "ultimate guide" (marked DEMO/MVP at top;
+   overview, what's simulated/real, run steps, A/B/C, walkthrough, screen guide,
+   limitations, production architecture + replacement table, tech). Updated
+   MVP_SCOPE, FUTURE_AGENT_GUIDE, and this log.
+
+### Files modified
+
+- Code: `src/data/cameraScanScenarios.ts`, `src/services/cameraScanService.ts`,
+  `src/state/useMvpStore.ts`, `src/constants/copy.ts`,
+  `src/screens/CameraScanScreen.tsx`, `src/screens/DashboardScreen.tsx`.
+- New: `src/data/sampleAttendanceRows.ts`, `docs/sample_attendance.csv`,
+  `docs/ATTENDANCE_FILE_SIMULATION.md`.
+- Docs: `README.md`, `docs/MVP_SCOPE.md`, `docs/FUTURE_AGENT_GUIDE.md`,
+  `docs/AGENT_LOG.md`, `backend/API_CONTRACT.md`, `backend/TODO_BACKEND.md`.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds** (output discarded).
+- Reasoned through fresh-app block + scenarios A/B/C + manual flow (incl. the new
+  suspicious mode); all gate as intended. Codex's route/end-request audit events
+  appear in the manual flow.
+
+### Remaining work / limitations
+
+- State still in-memory (resets on restart); persistence optional via AsyncStorage.
+- Attendance import is illustrative only (no runtime parsing); real import is a
+  future task.
+- Not run on a device/emulator here; verified via type-check + Metro bundle.
+- Backend remains placeholder-only by design.
+
+---
+
 ## 2026-06-18 — Safety-logic fixes + docs refresh (Claude)
 
 ### Summary

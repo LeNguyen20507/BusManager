@@ -1,5 +1,7 @@
 # BusManager — Child-Left-Behind Prevention Simulator (MVP)
 
+> **Status: DEMO / MVP** — built for stakeholder review, not production use.
+
 A **UI-first, local-first** React Native (Expo + TypeScript) simulator for a
 school-bus child-left-behind **prevention** workflow. It demonstrates the full
 intended product flow end-to-end so it can be shown as a working product demo
@@ -47,6 +49,12 @@ verify bus  →  attendance comparison  →  simulated camera scan
 | Attendance source | **Demo Attendance Data** (on-device demo roster) |
 | Route progress | **Simulated Route** (no GPS / map) |
 | Backend | **Future Backend Placeholder** (no network) |
+
+Attendance is local demo state today. See
+[`docs/ATTENDANCE_FILE_SIMULATION.md`](docs/ATTENDANCE_FILE_SIMULATION.md) and
+[`docs/sample_attendance.csv`](docs/sample_attendance.csv) for how it could be
+sourced from Excel / RFID / QR / SIS / a backend in production (same domain
+shapes, same comparison logic).
 
 ## 4. What is real in the MVP
 
@@ -124,6 +132,10 @@ that has already requested end-trip, and jumps to **End Trip Verification**.
   possible occupant, critical alert blocks completion until rechecked (resolve
   the alert, or switch to the safe scenario and re-run the scan).
 
+The Camera Scan screen also has a third **Suspicious object** mode (not part of
+A/B/C): it flags a left-behind object as a **non-blocking warning** — only a
+possible occupant blocks completion.
+
 Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
 
 ## 10. Screen-by-screen usage guide
@@ -141,11 +153,15 @@ Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
   button / QR walkthrough.
 - **Attendance Comparison** — compares check-in vs check-out; mismatch is a
   tracking-failure warning that blocks completion.
-- **Simulated Camera Scan** — 10 placeholder frames; safe / risk scenarios.
-  Switching scenario resets a prior result.
+- **Simulated Camera Scan** — 10 placeholder frames; safe / risk / suspicious
+  modes. Possible occupant blocks completion; suspicious object is a non-blocking
+  warning. Switching the mode resets a prior result.
 - **Alerts** — active + resolved alerts; active alerts block completion.
-- **Dashboard** — supervisor-style summary that reflects the current trip state.
-- **Audit Log** — the chronological accountability trail.
+- **Dashboard** — supervisor-style summary with a **live verification status**
+  (pending / attendance mismatch / camera risk / ready / clear) that tracks the
+  current trip, plus onboard count, active alerts, recent trips and alerts.
+- **Audit Log** — the chronological accountability trail (includes route
+  advancement and the end-trip request).
 
 ## 11. Known limitations
 
@@ -199,6 +215,9 @@ docs/                   Scope, future-agent guide, and the agent log
   demo scripts.
 - [`docs/FUTURE_AGENT_GUIDE.md`](docs/FUTURE_AGENT_GUIDE.md) — business logic,
   lifecycle/stale rules, and where to add backend / AI later.
+- [`docs/ATTENDANCE_FILE_SIMULATION.md`](docs/ATTENDANCE_FILE_SIMULATION.md) —
+  how attendance maps to Excel / RFID / QR / SIS, with
+  [`docs/sample_attendance.csv`](docs/sample_attendance.csv).
 - [`docs/AGENT_LOG.md`](docs/AGENT_LOG.md) — change log for each agent.
 - [`backend/`](backend/) — future API contract and database schema (notes only).
 

@@ -25,17 +25,23 @@ Implemented screens:
   alarm / walkthrough.
 - **Attendance Comparison** — compares check-in vs check-out; raises a mismatch
   alert.
-- **Simulated Camera Scan** — 10 placeholder frames; safe / risk scenarios.
+- **Simulated Camera Scan** — 10 placeholder frames; safe / risk / suspicious modes.
 - **Alerts** — active + resolved alerts; resolving clears the completion block.
-- **Dashboard** — supervisor-style summary (status, onboard, alerts, recent
-  trips/alerts).
-- **Audit Log** — chronological accountability trail.
+- **Dashboard** — supervisor-style summary with a live verification status
+  (pending / mismatch / camera risk / ready / clear), onboard count, alerts, and
+  recent trips/alerts.
+- **Audit Log** — chronological accountability trail (incl. route advancement and
+  end-trip request).
 
 ## What is simulated (and clearly labeled in the UI)
 
 - **Simulated Camera Scan** — no AI inference; results come from predefined
-  scenarios (`src/data/cameraScanScenarios.ts`).
+  scenarios (`src/data/cameraScanScenarios.ts`): `safe`, `risk`
+  (possible occupant → blocks), and `suspicious` (suspicious object →
+  non-blocking warning).
 - **Demo Attendance Data** — roster is on-device demo data (`src/data/demoData.ts`).
+  See `ATTENDANCE_FILE_SIMULATION.md` + `sample_attendance.csv` for how it maps to
+  a future Excel / RFID / QR / SIS / backend source.
 - **Simulated Route** — route progress is fake; no GPS / map.
 - **Future Backend Placeholder** — everything runs on-device; no network.
 
@@ -64,9 +70,13 @@ These rules are enforced in the store/services (not just the UI):
   after a comparison has run resets the comparison to *not run*; the checklist
   item returns to pending and the UI shows "Attendance changed. Re-run
   comparison required." (An audit entry records the reset.)
-- **Scenario changes invalidate the camera scan.** Switching safe ↔ risk after a
+- **Scenario changes invalidate the camera scan.** Switching scan mode after a
   scan clears the previous result; the checklist item returns to pending and the
   UI shows "Scenario changed. Re-run simulated scan required."
+- **Camera findings (MVP decision).** `possible_occupant` raises a critical alert
+  and BLOCKS completion. `suspicious_object` is a **non-blocking warning** (the
+  scan still passes) — surfaced for the driver to review. A production policy may
+  choose to block on suspicious objects too; that decision belongs server-side.
 - **Attendance/check-out logic respects trip state.** Check-in/out is only
   available while a trip is active (`in_progress` or `end_requested`).
 

@@ -29,6 +29,10 @@ export const disclaimers = {
 export const messages = {
   cameraRiskDetected: 'Possible child presence detected. Recheck required.',
   cameraClear: 'Cabin scan clear. No occupants or suspicious objects detected.',
+  // Non-blocking warning: a suspicious object (e.g. a left-behind bag) does not
+  // fail the gate in this MVP, but the driver should review it.
+  cameraSuspicious:
+    'No occupant detected, but a suspicious object was flagged for review. This does not block completion in the MVP.',
   attendanceMismatch:
     'Attendance mismatch: one or more checked-in students were not checked out.',
   attendanceClear: 'Attendance clear. Every checked-in student was checked out.',

@@ -9,8 +9,14 @@ until the MVP UI has been validated with stakeholders.
    - Keep `src/services/*` as the client-side safety guard.
 
 2. **Add PostgreSQL** using `FUTURE_DATABASE_SCHEMA.md`.
-   - Server must re-enforce `canCompleteTrip` — never trust the client for the
-     safety gate.
+   - Server must re-enforce **both** completion gates — never trust the client:
+     1. **Lifecycle gate:** trip is `end_requested`
+        (`not_started → in_progress → end_requested → completed`).
+     2. **Safety checklist gate (`canCompleteTrip`):** rear verified, attendance
+        passed, camera passed, no active alerts.
+   - `canCompleteTrip` alone is insufficient (it omits lifecycle). Also reject
+     verification writes (`rear-verify`, `attendance-compare`, `camera-scan`)
+     unless the trip is `end_requested`. See `API_CONTRACT.md` for the full rules.
 
 3. **Add authentication.**
    - Driver login + role for supervisors. Keep it simple; no parent app.

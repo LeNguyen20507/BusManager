@@ -16,14 +16,26 @@ import {
 } from '@/components';
 import { colors } from '@/constants/colors';
 import { radius, spacing, typography } from '@/constants/theme';
-import { selectOnboardCount, useActiveAlerts, useMvpStore } from '@/state/useMvpStore';
-import type { Trip } from '@/types';
+import {
+  selectCurrentVerificationStatus,
+  selectOnboardCount,
+  useActiveAlerts,
+  useMvpStore,
+  type CurrentVerificationStatus,
+} from '@/state/useMvpStore';
+import type { BadgeStatus } from '@/components';
 import type { TabScreenProps } from '@/navigation/types';
 
-const VERIFICATION_LABEL: Record<NonNullable<Trip['lastVerificationResult']>, string> = {
-  clear: 'Clear',
-  mismatch: 'Attendance mismatch',
-  camera_risk: 'Camera risk',
+// Map the live verification status to a label + badge tone for the dashboard.
+const VERIFICATION_BADGE: Record<
+  CurrentVerificationStatus,
+  { label: string; status: BadgeStatus }
+> = {
+  not_started: { label: 'Not started', status: 'not_started' },
+  pending: { label: 'Pending', status: 'pending' },
+  attendance_mismatch: { label: 'Attendance mismatch', status: 'mismatch' },
+  camera_risk: { label: 'Camera risk', status: 'critical' },
+  clear: { label: 'Clear', status: 'clear' },
 };
 
 function formatTime(ts: number): string {
@@ -39,10 +51,14 @@ export function DashboardScreen({ navigation }: TabScreenProps<'Dashboard'>) {
   const activeAlerts = useActiveAlerts();
   const recentTrips = useMvpStore((s) => s.recentTrips);
   const alerts = useMvpStore((s) => s.alerts);
+  const verificationStatus = useMvpStore(selectCurrentVerificationStatus);
 
-  const lastVerification = trip.lastVerificationResult
-    ? VERIFICATION_LABEL[trip.lastVerificationResult]
-    : 'Pending';
+  const verification = VERIFICATION_BADGE[verificationStatus];
+  // Distinguish "all checks passed, ready to complete" from an already-completed trip.
+  const verificationLabel =
+    verificationStatus === 'clear' && trip.state !== 'completed'
+      ? 'Ready (clear)'
+      : verification.label;
 
   return (
     <Screen>
@@ -64,7 +80,10 @@ export function DashboardScreen({ navigation }: TabScreenProps<'Dashboard'>) {
         <InfoRow label="Route">
           <StatusBadge status={route.status} />
         </InfoRow>
-        <InfoRow label="Last verification" value={lastVerification} />
+        {/* Live verification status for the current trip (see store selector). */}
+        <InfoRow label="Verification">
+          <StatusBadge status={verification.status} label={verificationLabel} />
+        </InfoRow>
       </SectionCard>
 
       {activeAlerts.length > 0 && (

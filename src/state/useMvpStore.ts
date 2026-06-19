@@ -416,12 +416,15 @@ export const useMvpStore = create<MvpState>((set, get) => ({
     const { trip, cameraScenario, alerts, auditLogs } = get();
     if (trip.state !== 'end_requested') return;
     const outcome = computeCameraScan(cameraScenario);
-    const logs: AuditLog[] = [
-      createAuditLog(
-        'camera_scan_completed',
-        outcome.passed ? messages.cameraClear : messages.cameraRiskDetected,
-      ),
-    ];
+    // A suspicious object is a non-blocking warning (the scan still passes); only
+    // a possible occupant fails the gate. Reflect that in the audit message.
+    const hasSuspicious = outcome.suspiciousFrames.length > 0;
+    const scanMessage = !outcome.passed
+      ? messages.cameraRiskDetected
+      : hasSuspicious
+        ? messages.cameraSuspicious
+        : messages.cameraClear;
+    const logs: AuditLog[] = [createAuditLog('camera_scan_completed', scanMessage)];
 
     let nextAlerts = alerts;
     if (!outcome.passed) {
@@ -653,6 +656,44 @@ export function selectCanUseVerification(state: MvpState): boolean {
 /** Completion requires BOTH the lifecycle gate and the passed safety checklist. */
 export function selectCanCompleteTrip(state: MvpState): boolean {
   return selectCanUseVerification(state) && canCompleteTrip(selectChecklist(state));
+}
+
+/** Live safety status for the dashboard (not just the last completed result). */
+export type CurrentVerificationStatus =
+  | 'not_started'
+  | 'pending'
+  | 'attendance_mismatch'
+  | 'camera_risk'
+  | 'clear';
+
+/**
+ * Derive the *current* verification status for the dashboard so it reflects the
+ * live trip, not only the last completed verification. Precedence surfaces the
+ * most severe finding first (camera risk > attendance mismatch). Returns a plain
+ * string union, so it is safe to use directly as a Zustand selector.
+ */
+export function selectCurrentVerificationStatus(state: MvpState): CurrentVerificationStatus {
+  const { trip } = state;
+  if (trip.state === 'not_started') return 'not_started';
+  if (trip.state === 'completed') return 'clear';
+
+  const active = selectActiveAlerts(state);
+  if (
+    state.cameraResult === 'failed' ||
+    active.some((a) => a.type === 'camera_possible_occupant')
+  ) {
+    return 'camera_risk';
+  }
+  if (
+    state.attendanceResult === 'mismatch' ||
+    active.some((a) => a.type === 'attendance_mismatch')
+  ) {
+    return 'attendance_mismatch';
+  }
+
+  // All current checks passed (rear + attendance + camera, no active alert).
+  if (canCompleteTrip(selectChecklist(state))) return 'clear';
+  return 'pending';
 }
 
 // ---------------------------------------------------------------------------

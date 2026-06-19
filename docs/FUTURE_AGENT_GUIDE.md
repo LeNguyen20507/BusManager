@@ -21,11 +21,17 @@ It is a stepping stone, not throwaway code — keep it clean.
    out student is a risk flag.
    - Code: `attendanceService.runAttendanceComparison`, Check-in/Check-out
      screens, `AttendanceComparisonScreen`.
-   - Future: import from Excel / RFID / QR / school SIS. **Keep the comparison
-     logic identical.**
+   - Future: import from Excel / RFID / QR / school SIS. See
+     `docs/ATTENDANCE_FILE_SIMULATION.md`, `docs/sample_attendance.csv`, and the
+     illustrative `src/data/sampleAttendanceRows.ts` (typed row + mapping to
+     `Student`; not wired into the app). **Keep the comparison logic identical.**
 
 3. **AI camera (simulated).** A deterministic 10-frame cabin scan.
    - Code: `cameraScanService`, `data/cameraScanScenarios.ts`, `CameraScanScreen`.
+   - Modes: `safe`, `risk` (possible occupant), `suspicious` (suspicious object).
+   - MVP decision: `possible_occupant` BLOCKS completion; `suspicious_object` is a
+     non-blocking warning. If production should block on suspicious too, change it
+     in `cameraScanService` + the store and re-enforce server-side.
    - Future: real frame capture + edge inference. **Keep the per-frame finding
      contract:** `empty` / `possible_occupant` / `suspicious_object`.
 
@@ -63,6 +69,10 @@ All of this lives in `src/services/` and is exercised through `useMvpStore`:
 - **Alerts are the response layer.** While any alert is active, completion is
   blocked. Resolving an alert "after simulated correction" updates the related
   state (and clears its stale flag) so the flow can proceed.
+- **Dashboard live status.** `selectCurrentVerificationStatus` (store) derives the
+  dashboard's current safety status from live state (not just the last completed
+  result), with precedence camera risk > attendance mismatch > pending > clear.
+  Keep this logic in the selector, not the screen.
 
 ## Architecture (where things live)
 

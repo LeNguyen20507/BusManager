@@ -54,11 +54,12 @@ POST /trips/:id/attendance-compare
 -> 200 AttendanceComparison       (maps to store.runAttendanceComparison)
 
 POST /trips/:id/camera-scan
-   body: { scenario?: "safe" | "risk" }   // scenario only while simulated
+   body: { scenario?: "safe" | "risk" | "suspicious" }  // scenario only while simulated
 -> 200 { results: CameraScanResult[], passed: boolean }  (maps to store.runSimulatedCameraScan)
 
 POST /trips/:id/complete
--> 200 Trip                       (maps to store.completeTrip; 409 if blocked)
+-> 200 Trip                       (maps to store.completeTrip)
+-> 409 Conflict                   (if either completion gate fails — see below)
 ```
 
 ### Alerts
@@ -78,9 +79,26 @@ GET /trips/:id/audit-logs
 
 ## Notes for the implementing agent
 
-- `POST /trips/:id/complete` must enforce the same gate as the client
-  (`canCompleteTrip`) and return `409 Conflict` with the blocking reasons if any
-  check has not passed. Never trust the client for the safety gate.
+- **`POST /trips/:id/complete` must enforce BOTH completion gates server-side**
+  and return `409 Conflict` (with the blocking reasons) if either fails. Never
+  trust the client — `canCompleteTrip` alone is NOT sufficient because it only
+  covers the checklist. Both gates are required:
+  1. **Lifecycle gate:** the trip must be in `end_requested` (it was started,
+     then end-trip requested). Valid order:
+     `not_started → in_progress → end_requested → completed`. Reject completion
+     of a trip that was never started or never end-requested.
+  2. **Safety checklist gate (`canCompleteTrip`):** rear verified, attendance
+     comparison passed, camera scan passed, and **no active alerts**.
+- The other verification writes are also lifecycle-gated: reject
+  `rear-verify`, `attendance-compare`, and `camera-scan` unless the trip is in
+  `end_requested`. Reject `checkin`/`checkout` unless the trip is active
+  (`in_progress` or `end_requested`).
+- A successful `attendance-compare` or `camera-scan` invalidates any previously
+  stored result for that trip when its source changed (roster edit / new frames);
+  a stale result must never satisfy the gate.
 - The camera-scan endpoint keeps the `scenario` field only while the scan is
-  simulated. Once real inference exists, drop `scenario` and return the model's
-  per-frame findings using the same `CameraScanResult` shape.
+  simulated (`safe` | `risk` | `suspicious`). Once real inference exists, drop
+  `scenario` and return the model's per-frame findings using the same
+  `CameraScanResult` shape. `possible_occupant` blocks completion;
+  `suspicious_object` is a non-blocking warning in the MVP (production may choose
+  to block — decide server-side).

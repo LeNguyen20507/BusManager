@@ -4,9 +4,9 @@
  * This module simulates the future AI camera system. NO real AI inference is
  * performed in this MVP — the 10 frame results come from predefined scenarios.
  *
- * Business rule: if any frame reports "Possible Occupant", a critical alert is
- * raised and trip completion is blocked. If all frames are empty, the scan
- * passes.
+ * Business rule: a "Possible Occupant" frame raises a critical alert and BLOCKS
+ * completion. A "Suspicious" frame is a non-blocking warning (scan still passes).
+ * All-empty passes cleanly.
  *
  * Future AI integration: replace the scenario lookup with real frame capture +
  * edge inference, keeping the same per-frame contract
@@ -36,6 +36,8 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
   const runScan = useMvpStore((s) => s.runSimulatedCameraScan);
 
   const scanned = cameraScanResults.length > 0;
+  // A suspicious object passes the gate but is surfaced as a warning to review.
+  const hasSuspicious = scanned && cameraScanResults.some((f) => f.finding === 'suspicious_object');
   // Before a scan, show neutral placeholders (findings hidden) for the 10 frames.
   const frames = useMemo(
     () => (scanned ? cameraScanResults : getCameraScenario(cameraScenario)),
@@ -53,7 +55,7 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
           ) : undefined
         }
       >
-        {/* Scenario selector — demo control for safe vs risk runs. */}
+        {/* Scenario selector — deterministic demo modes: safe / risk / suspicious. */}
         <Text style={typography.label}>Scenario mode</Text>
         <View style={styles.segmentBar}>
           {(Object.keys(cameraScenarioLabels) as CameraScenarioId[]).map((id) => (
@@ -103,7 +105,13 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
         </View>
       )}
 
-      {scanned && cameraResult === 'passed' && (
+      {scanned && cameraResult === 'passed' && hasSuspicious && (
+        <View style={styles.suspiciousBanner}>
+          <Text style={styles.suspiciousTitle}>{messages.cameraSuspicious}</Text>
+        </View>
+      )}
+
+      {scanned && cameraResult === 'passed' && !hasSuspicious && (
         <InfoNote label="Scan result" tone="accent" text={messages.cameraClear} />
       )}
 
@@ -173,6 +181,18 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontWeight: '800',
     fontSize: 15,
+  },
+  suspiciousBanner: {
+    backgroundColor: colors.warningSoft,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.warning,
+    padding: spacing.lg,
+  },
+  suspiciousTitle: {
+    color: colors.warning,
+    fontWeight: '700',
+    fontSize: 14,
   },
   grid: {
     flexDirection: 'row',

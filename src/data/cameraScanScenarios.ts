@@ -11,8 +11,16 @@
  */
 import type { CameraScanResult, ScanFinding } from '@/types';
 
-/** The MVP supports two scan modes selected from the UI. */
-export type CameraScenarioId = 'safe' | 'risk';
+/**
+ * The MVP supports three deterministic scan modes, selected from the Camera Scan
+ * screen. Only `safe` and `risk` back the A/B/C demo scenarios; `suspicious`
+ * exists to exercise the third finding type the contract supports.
+ *
+ * Completion behavior (intentional, see cameraScanService + store):
+ *  - risk -> possible_occupant -> BLOCKS completion (critical alert).
+ *  - suspicious -> suspicious_object -> non-blocking warning in this MVP.
+ */
+export type CameraScenarioId = 'safe' | 'risk' | 'suspicious';
 
 /** Ten camera angles covering the cabin, used by both scenarios. */
 const cameraAngles = [
@@ -47,6 +55,8 @@ function buildScan(
  *
  * - `safe`: all 10 frames empty.
  * - `risk`: one frame (the rear bench) reports a possible occupant.
+ * - `suspicious`: one frame (mid aisle) reports a suspicious object (e.g. a
+ *   left-behind bag) — informational, not a possible occupant.
  */
 export function getCameraScenario(scenario: CameraScenarioId): CameraScanResult[] {
   if (scenario === 'risk') {
@@ -59,10 +69,20 @@ export function getCameraScenario(scenario: CameraScenarioId): CameraScanResult[
     );
   }
 
+  if (scenario === 'suspicious') {
+    const suspiciousIndex = cameraAngles.indexOf('Mid Aisle');
+    return buildScan((index) =>
+      index === suspiciousIndex
+        ? { finding: 'suspicious_object', confidence: 0.74 }
+        : { finding: 'empty', confidence: 0.97 },
+    );
+  }
+
   return buildScan(() => ({ finding: 'empty', confidence: 0.98 }));
 }
 
 export const cameraScenarioLabels: Record<CameraScenarioId, string> = {
-  safe: 'Safe scenario (all clear)',
-  risk: 'Risk scenario (possible occupant)',
+  safe: 'Safe (all clear)',
+  risk: 'Possible occupant',
+  suspicious: 'Suspicious object',
 };
