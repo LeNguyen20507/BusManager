@@ -86,6 +86,12 @@ interface MvpState {
   // item pending and disables completion.
   attendanceStale: boolean;
   cameraStale: boolean;
+  // Manual-resolution flags: true when a check's gate was opened by the driver
+  // resolving an alert "after recheck" rather than by a clean re-run. The gate
+  // still opens (demo usable), but the UI must NOT claim the original automated
+  // check passed — the original finding stays recorded in the audit log.
+  attendanceResolvedManually: boolean;
+  cameraResolvedManually: boolean;
 
   // Records
   attendanceEvents: AttendanceEvent[];
@@ -130,9 +136,11 @@ function baselineState() {
     attendanceComparison: null,
     cameraResult: null,
     cameraScanResults: [],
-    cameraScenario: 'safe' as CameraScenarioId,
+    cameraScenario: 'clear' as CameraScenarioId,
     attendanceStale: false,
     cameraStale: false,
+    attendanceResolvedManually: false,
+    cameraResolvedManually: false,
     attendanceEvents: [],
     alerts: [],
     auditLogs: [],
@@ -222,7 +230,12 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       attendanceEvents: [event, ...attendanceEvents],
       auditLogs: [...logs, ...auditLogs],
       ...(invalidate
-        ? { attendanceResult: null, attendanceComparison: null, attendanceStale: true }
+        ? {
+            attendanceResult: null,
+            attendanceComparison: null,
+            attendanceStale: true,
+            attendanceResolvedManually: false,
+          }
         : null),
     });
   },
@@ -257,7 +270,12 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       attendanceEvents: [event, ...attendanceEvents],
       auditLogs: [...logs, ...auditLogs],
       ...(invalidate
-        ? { attendanceResult: null, attendanceComparison: null, attendanceStale: true }
+        ? {
+            attendanceResult: null,
+            attendanceComparison: null,
+            attendanceStale: true,
+            attendanceResolvedManually: false,
+          }
         : null),
     });
   },
@@ -372,6 +390,8 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       attendanceComparison: comparison,
       attendanceResult: comparison.result,
       attendanceStale: false,
+      // A fresh comparison is an automated result, not a manual override.
+      attendanceResolvedManually: false,
       alerts: nextAlerts,
       auditLogs: [...logs.reverse(), ...auditLogs],
     });
@@ -394,6 +414,7 @@ export const useMvpStore = create<MvpState>((set, get) => ({
             cameraResult: null,
             cameraScanResults: [],
             cameraStale: true,
+            cameraResolvedManually: false,
             auditLogs: [
               createAuditLog(
                 'camera_scan_completed',
@@ -407,90 +428,112 @@ export const useMvpStore = create<MvpState>((set, get) => ({
   },
 
   /**
-   * Run the simulated 10-image cabin scan. This simulates the future AI camera
-   * system — no real inference happens. A possible-occupant result raises a
-   * critical alert and blocks completion; an all-clear result resolves any
-   * active camera alert.
+   * Run the simulated FRONT camera verification. No real inference happens.
+   * Safety-first policy (see cameraScanService): only a fully clear view passes;
+   * a possible occupant raises a CRITICAL alert, and a suspicious object or a
+   * low-confidence / occluded view raises a REVIEW alert. All non-clear outcomes
+   * block completion. A clear result resolves any active camera alert.
    */
   runSimulatedCameraScan: () => {
     const { trip, cameraScenario, alerts, auditLogs } = get();
     if (trip.state !== 'end_requested') return;
     const outcome = computeCameraScan(cameraScenario);
-    // A suspicious object is a non-blocking warning (the scan still passes); only
-    // a possible occupant fails the gate. Reflect that in the audit message.
-    const hasSuspicious = outcome.suspiciousFrames.length > 0;
-    const scanMessage = !outcome.passed
-      ? messages.cameraRiskDetected
-      : hasSuspicious
-        ? messages.cameraSuspicious
-        : messages.cameraClear;
-    const logs: AuditLog[] = [createAuditLog('camera_scan_completed', scanMessage)];
 
-    let nextAlerts = alerts;
-    if (!outcome.passed) {
-      const alreadyActive = alerts.some(
-        (a) => a.type === 'camera_possible_occupant' && a.status === 'active',
+    // Map the outcome category to the audit message + which alert (if any) blocks.
+    const CATEGORY: Record<
+      typeof outcome.category,
+      { message: string; alertType: 'camera_possible_occupant' | 'camera_review_required' | null }
+    > = {
+      clear: { message: messages.cameraClear, alertType: null },
+      possible_occupant: { message: messages.cameraRiskDetected, alertType: 'camera_possible_occupant' },
+      suspicious_object: { message: messages.cameraSuspicious, alertType: 'camera_review_required' },
+      low_confidence: { message: messages.cameraLowConfidence, alertType: 'camera_review_required' },
+    };
+    const plan = CATEGORY[outcome.category];
+    const logs: AuditLog[] = [createAuditLog('camera_scan_completed', plan.message)];
+
+    // Resolve any active camera alert that no longer matches this scan's outcome
+    // (e.g. switching from occupant to clear, or occupant to review).
+    let nextAlerts = alerts.map((a) => {
+      const isCameraAlert =
+        a.type === 'camera_possible_occupant' || a.type === 'camera_review_required';
+      if (isCameraAlert && a.status === 'active' && a.type !== plan.alertType) {
+        logs.push(createAuditLog('alert_resolved', 'Previous camera alert cleared by new scan.'));
+        return { ...a, status: 'resolved' as const, resolvedAt: Date.now() };
+      }
+      return a;
+    });
+
+    // Raise the blocking alert for this outcome if not already active.
+    if (plan.alertType) {
+      const alreadyActive = nextAlerts.some(
+        (a) => a.type === plan.alertType && a.status === 'active',
       );
       if (!alreadyActive) {
-        const frames = outcome.riskFrames.map((f) => f.cameraAngle).join(', ');
-        const alert = buildAlert(
-          'camera_possible_occupant',
-          `${messages.cameraRiskDetected} Frame(s): ${frames}.`,
-        );
-        nextAlerts = [alert, ...alerts];
+        const views = outcome.flaggedFrames.map((f) => f.caption ?? f.cameraAngle).join('; ');
+        const alert = buildAlert(plan.alertType, `${plan.message} View(s): ${views}.`);
+        nextAlerts = [alert, ...nextAlerts];
         logs.push(createAuditLog('alert_created', alert.reason));
       }
-    } else {
-      nextAlerts = alerts.map((a) => {
-        if (a.type === 'camera_possible_occupant' && a.status === 'active') {
-          logs.push(createAuditLog('alert_resolved', 'Camera scan alert resolved.'));
-          return { ...a, status: 'resolved' as const, resolvedAt: Date.now() };
-        }
-        return a;
-      });
     }
 
     set({
       cameraScanResults: outcome.results,
       cameraResult: outcome.passed ? 'passed' : 'failed',
       cameraStale: false,
+      // A fresh scan is an automated result, not a manual override.
+      cameraResolvedManually: false,
       alerts: nextAlerts,
       auditLogs: [...logs.reverse(), ...auditLogs],
     });
   },
 
   /**
-   * Resolve an alert "after simulated correction". Resolving updates the related
-   * verification state so the trip can proceed:
-   *  - rear alert      -> mark rear verified
-   *  - attendance alert-> treat attendance as clear (recheck complete)
-   *  - camera alert    -> treat scan as passed (recheck complete)
+   * Resolve an alert by MANUAL recheck. This opens the related gate so the trip
+   * can proceed, but it is recorded as a *manual* resolution — the UI must not
+   * present it as if the original automated check passed, and the original
+   * simulated finding stays in the audit log. (A clean re-run, by contrast,
+   * clears the manual flag and is a genuine automated pass.)
+   *  - rear alert         -> mark rear verified
+   *  - attendance alert   -> attendance treated clear, flagged manual
+   *  - camera alert(s)    -> camera treated passed, flagged manual
    */
   resolveAlert: (alertId) => {
     const { alerts, auditLogs } = get();
     const target = alerts.find((a) => a.id === alertId);
     if (!target || target.status !== 'active') return;
 
+    // Audit message makes the manual nature explicit (see §safety clarity).
+    const RESOLVE_MESSAGE: Record<typeof target.type, string> = {
+      rear_verification_missing: 'Rear verification alert resolved.',
+      attendance_mismatch:
+        'Attendance mismatch manually rechecked and cleared by driver. Original mismatch remains in the audit log.',
+      camera_possible_occupant:
+        'Camera possible-occupant alert manually rechecked by driver. Original simulated finding remains in the audit log.',
+      camera_review_required:
+        'Camera review alert manually rechecked by driver. Original simulated finding remains in the audit log.',
+    };
+
     const patch: Partial<MvpState> = {
       alerts: alerts.map((a) =>
         a.id === alertId ? { ...a, status: 'resolved', resolvedAt: Date.now() } : a,
       ),
       auditLogs: [
-        createAuditLog('alert_resolved', `Resolved: ${target.reason}`),
+        createAuditLog('alert_resolved', RESOLVE_MESSAGE[target.type]),
         ...auditLogs,
       ],
     };
 
-    // Resolving "after recheck" also clears the stale flag for that check, since
-    // the driver has confirmed the situation is handled.
     if (target.type === 'rear_verification_missing') patch.rearVerified = true;
     if (target.type === 'attendance_mismatch') {
       patch.attendanceResult = 'clear';
       patch.attendanceStale = false;
+      patch.attendanceResolvedManually = true;
     }
-    if (target.type === 'camera_possible_occupant') {
+    if (target.type === 'camera_possible_occupant' || target.type === 'camera_review_required') {
       patch.cameraResult = 'passed';
       patch.cameraStale = false;
+      patch.cameraResolvedManually = true;
     }
 
     set(patch);
@@ -616,7 +659,7 @@ export const useMvpStore = create<MvpState>((set, get) => ({
       alerts: [rearAlert],
       trip: { ...base.trip, state: 'end_requested', startedAt: Date.now() },
       route: { ...base.route, status: 'in_progress', currentStopIndex: base.route.stops.length - 1 },
-      cameraScenario: scenario === 'C' ? 'risk' : 'safe',
+      cameraScenario: scenario === 'C' ? 'possible_occupant' : 'clear',
     });
   },
 }));
@@ -680,7 +723,9 @@ export function selectCurrentVerificationStatus(state: MvpState): CurrentVerific
   const active = selectActiveAlerts(state);
   if (
     state.cameraResult === 'failed' ||
-    active.some((a) => a.type === 'camera_possible_occupant')
+    active.some(
+      (a) => a.type === 'camera_possible_occupant' || a.type === 'camera_review_required',
+    )
   ) {
     return 'camera_risk';
   }

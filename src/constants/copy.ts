@@ -7,7 +7,7 @@
  * Keep these labels visible in the UI.
  */
 export const labels = {
-  simulatedCameraScan: 'Simulated Camera Scan',
+  simulatedCameraScan: 'Simulated Front Camera Verification',
   demoAttendance: 'Demo Attendance Data',
   simulatedRoute: 'Simulated Route',
   futureBackend: 'Future Backend Placeholder',
@@ -15,7 +15,7 @@ export const labels = {
 
 export const disclaimers = {
   cameraScan:
-    'No real AI is used. This deterministic scan stands in for a future cabin camera + computer-vision system.',
+    'Single front-mounted camera simulation. Coverage may be limited by seat backs, distance, lighting, and occlusion. It assists the final check but does not replace the rear walkthrough or attendance comparison. No real AI runs in this MVP — the images are simulated visuals, not AI output.',
   attendance:
     'Attendance is demo data held on the device. In production this could come from QR, RFID, tablet input, or imported school records.',
   route:
@@ -28,11 +28,14 @@ export const disclaimers = {
 
 export const messages = {
   cameraRiskDetected: 'Possible child presence detected. Recheck required.',
-  cameraClear: 'Cabin scan clear. No occupants or suspicious objects detected.',
-  // Non-blocking warning: a suspicious object (e.g. a left-behind bag) does not
-  // fail the gate in this MVP, but the driver should review it.
+  cameraClear: 'Front camera view clear — no occupant detected.',
+  // Safety-first policy: a suspicious object BLOCKS completion until reviewed.
   cameraSuspicious:
-    'No occupant detected, but a suspicious object was flagged for review. This does not block completion in the MVP.',
+    'Suspicious object detected. Manual review required before completion.',
+  // The single front camera could not see clearly (occlusion / low light), so it
+  // cannot pass on its own — a manual recheck is required.
+  cameraLowConfidence:
+    'Low-confidence / occluded front-camera view. Manual recheck required.',
   attendanceMismatch:
     'Attendance mismatch: one or more checked-in students were not checked out.',
   attendanceClear: 'Attendance clear. Every checked-in student was checked out.',

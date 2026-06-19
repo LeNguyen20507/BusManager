@@ -9,7 +9,8 @@ and later exported to an Android APK.
 
 > This is an **MVP simulator**, not a production system. There is **no real AI**,
 > **no real backend**, and **no real hardware**. Every simulated part is clearly
-> labeled in the UI ("Simulated Camera Scan", "Demo Attendance Data", etc.).
+> labeled in the UI ("Simulated Front Camera Verification", "Demo Attendance
+> Data", etc.).
 
 ---
 
@@ -17,11 +18,13 @@ and later exported to an Android APK.
 
 The product combines simplified versions of three systems into one driver app:
 
-1. **Manual alarm / rear verification** — the driver must confirm a physical
-   rear-of-bus walkthrough before a trip can be completed.
+1. **Manual alarm / rear verification** — the driver confirms a physical
+   rear-of-bus walkthrough by scanning the rear checkpoint QR / barcode
+   (simulated by entering a code).
 2. **Attendance** — students check in and check out; mismatches raise a flag.
-3. **AI camera (simulated)** — a deterministic 10-image cabin scan stands in for
-   future computer-vision inference.
+3. **Front camera (simulated)** — ONE fixed front-mounted camera looking toward
+   the rear cabin. It is one safety layer (not full coverage, not proof of
+   safety) and uses simulated visual frames — no real AI.
 
 Core safety flow:
 
@@ -45,7 +48,7 @@ verify bus  →  attendance comparison  →  simulated camera scan
 
 | Area | Label shown in app |
 |------|--------------------|
-| Camera scan | **Simulated Camera Scan** (deterministic scenarios, no AI) |
+| Front camera | **Simulated Front Camera Verification** (single fixed camera, simulated image frames, no AI) |
 | Attendance source | **Demo Attendance Data** (on-device demo roster) |
 | Route progress | **Simulated Route** (no GPS / map) |
 | Backend | **Future Backend Placeholder** (no network) |
@@ -112,7 +115,7 @@ Driver opens app
   → driver requests end trip                       (Driver → Request End Trip)
   → completes rear verification                    (Verify → step 1)
   → app compares check-in vs check-out             (Verify → step 2)
-  → app runs simulated 10-image camera scan        (Verify → step 3)
+  → runs single front-camera verification          (Verify → step 3)
   → if risk exists, alert blocks completion        (Verify → step 4 / Alerts)
   → if clear, trip completes successfully          (Complete Trip)
   → dashboard and audit log show what happened     (Dashboard / Logs)
@@ -123,18 +126,20 @@ Driver opens app
 Open **Driver Home → Demo scenarios**. Each button preloads a fully boarded trip
 that has already requested end-trip, and jumps to **End Trip Verification**.
 
-- **A — Successful trip:** 3 in, 3 out, safe camera → completes after the
-  checklist passes.
+- **A — Successful trip:** 3 in, 3 out, clear front-camera view → completes after
+  the checklist passes.
 - **B — Attendance mismatch:** 3 in, 2 out → comparison fails, alert blocks
   completion until you check out the missing student (then re-run) or resolve the
   alert after a recheck.
-- **C — Camera risk:** attendance clear, camera scenario = risk → scan reports a
-  possible occupant, critical alert blocks completion until rechecked (resolve
-  the alert, or switch to the safe scenario and re-run the scan).
+- **C — Camera risk:** attendance clear, camera scenario = possible occupant →
+  scan reports a possible occupant, critical alert blocks completion until
+  rechecked (resolve the alert, or switch to the Clear scenario and re-run).
 
-The Camera Scan screen also has a third **Suspicious object** mode (not part of
-A/B/C): it flags a left-behind object as a **non-blocking warning** — only a
-possible occupant blocks completion.
+The Front Camera screen has four scenario categories with real sample frames:
+**Clear** (passes), **Possible occupant** (critical, blocks), **Suspicious
+object** (review-required, blocks), and **Low confidence** (occluded / low-light,
+review-required, blocks). Only a clear view passes; everything else blocks until a
+clean re-run or a manual recheck. Tap any frame to view it full-screen.
 
 Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
 
@@ -154,9 +159,12 @@ Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
   walked to the back of the bus.
 - **Attendance Comparison** — compares check-in vs check-out; mismatch is a
   tracking-failure warning that blocks completion.
-- **Simulated Camera Scan** — 10 placeholder frames; safe / risk / suspicious
-  modes. Possible occupant blocks completion; suspicious object is a non-blocking
-  warning. Switching the mode resets a prior result.
+- **Simulated Front Camera Verification** — one fixed front camera, four scenario
+  categories with sample image frames (Clear / Possible occupant / Suspicious
+  object / Low confidence). Only Clear passes; the rest block until a clean re-run
+  or manual recheck. Tap a frame to enlarge. Switching the scenario resets a prior
+  result. A manual recheck opens the gate but is shown as manual (never "camera
+  passed"); the original finding stays in the audit log.
 - **Alerts** — active + resolved alerts; active alerts block completion.
 - **Dashboard** — supervisor-style summary with a **live verification status**
   (pending / attendance mismatch / camera risk / ready / clear) that tracks the
@@ -184,7 +192,7 @@ re-enforced server-side.
 |---------------|----------------------------|------------------------|
 | Local app state | Zustand / in-memory state | Backend API + persisted server state |
 | Local demo attendance | Hardcoded / demo data | Excel import, RFID, QR, SIS integration, PostgreSQL |
-| Simulated camera scan | Deterministic local scan scenarios | Real cabin camera frames + edge AI inference |
+| Simulated front camera | Single fixed front camera, sample image frames + deterministic scenarios | Real front camera feed + edge AI inference (optionally more cameras / radar depending on bus type) |
 | Rear verification button | In-app button | Physical rear alarm button or QR code at rear of bus |
 | Simulated route | Fake route progress | GPS + fleet tracking |
 | Mobile dashboard | In-app dashboard tab | Web dashboard for fleet/school admin |

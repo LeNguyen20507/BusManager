@@ -58,7 +58,15 @@ const ALERT_DEFINITIONS: Record<
   camera_possible_occupant: {
     severity: 'critical',
     reason: messages.cameraRiskDetected,
-    requiredAction: 'Recheck the cabin in person, then re-run the simulated scan.',
+    requiredAction: 'Recheck the cabin in person, then re-run the front camera scan.',
+  },
+  // Suspicious object OR low-confidence/occluded view — front camera cannot pass
+  // on its own, so a manual recheck (or a clean re-run) is required.
+  camera_review_required: {
+    severity: 'warning',
+    reason: messages.cameraLowConfidence,
+    requiredAction:
+      'Manually recheck the flagged area, then re-run the front camera scan or resolve after recheck.',
   },
 };
 

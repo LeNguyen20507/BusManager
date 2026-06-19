@@ -1,66 +1,96 @@
 /**
- * ScanImageCard — one frame in the Simulated Camera Scan grid.
+ * ScanImageCard — one captured front-camera frame.
  *
- * There are NO real images or AI here. The "snapshot" is a styled placeholder
- * standing in for a future cabin camera frame. Future AI integration: render the
- * captured frame here and drive the badge from real inference output, keeping
- * the same finding contract (Empty / Possible Occupant / Suspicious).
+ * The image is a SIMULATED VISUAL (a sample interior frame), not real camera
+ * output and not AI inference. The badge is driven by the scenario data, not by
+ * analyzing the pixels. Tapping opens a larger preview.
+ *
+ * Future AI integration: render the real captured frame here and drive the badge
+ * from real inference output, keeping the same finding/visibility contract.
  */
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@/constants/colors';
 import { radius, spacing, typography } from '@/constants/theme';
-import type { CameraScanResult, ScanFinding } from '@/types';
+import type { CameraScanResult, CameraVisibility } from '@/types';
 
 import { StatusBadge, type BadgeStatus } from './StatusBadge';
 
-const FINDING_META: Record<ScanFinding, { label: string; badge: BadgeStatus; tint: string }> = {
-  empty: { label: 'Empty', badge: 'clear', tint: colors.successSoft },
-  possible_occupant: { label: 'Possible Occupant', badge: 'critical', tint: colors.dangerSoft },
-  suspicious_object: { label: 'Suspicious', badge: 'warning', tint: colors.warningSoft },
+const VISIBILITY_LABEL: Record<CameraVisibility, string> = {
+  clear: 'Clear view',
+  partially_occluded: 'Occluded',
+  low_light: 'Low light',
+  blocked: 'Blocked',
 };
+
+/**
+ * Badge for a frame, following the safety-first policy:
+ * possible occupant (critical) > low confidence (review) > suspicious (review) > clear.
+ */
+export function getFrameBadge(result: CameraScanResult): { label: string; status: BadgeStatus } {
+  if (result.finding === 'possible_occupant') {
+    return { label: 'Possible occupant', status: 'critical' };
+  }
+  if (result.reviewRequired && result.finding === 'empty') {
+    return { label: 'Low confidence', status: 'warning' };
+  }
+  if (result.visibility && result.visibility !== 'clear' && result.finding === 'empty') {
+    return { label: 'Low confidence', status: 'warning' };
+  }
+  if (result.finding === 'suspicious_object') {
+    return { label: 'Suspicious', status: 'warning' };
+  }
+  return { label: 'Clear', status: 'clear' };
+}
 
 interface ScanImageCardProps {
   result: CameraScanResult;
-  /** When false, the scan has not run yet — show a neutral placeholder. */
-  scanned: boolean;
+  onPress?: () => void;
 }
 
-export function ScanImageCard({ result, scanned }: ScanImageCardProps) {
-  const meta = FINDING_META[result.finding];
-  const risky = result.finding === 'possible_occupant';
+export function ScanImageCard({ result, onPress }: ScanImageCardProps) {
+  const badge = getFrameBadge(result);
+  const critical = badge.status === 'critical';
+  const review = badge.status === 'warning';
 
   return (
-    <View style={styles.card}>
-      {/* Placeholder "snapshot" — deliberately not a real photo. */}
-      <View
-        style={[
-          styles.thumb,
-          { backgroundColor: scanned ? meta.tint : colors.surfaceMuted },
-          scanned && risky && styles.thumbRisk,
-        ]}
-      >
-        <Text style={styles.thumbText}>CAM</Text>
-        <Text style={styles.thumbAngle} numberOfLines={1}>
-          {result.cameraAngle}
-        </Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={`${result.caption ?? result.cameraAngle}. Tap to enlarge.`}
+      style={({ pressed }) => [
+        styles.card,
+        critical && styles.cardCritical,
+        review && styles.cardReview,
+        pressed && styles.pressed,
+      ]}
+    >
+      <View style={styles.imageWrap}>
+        {result.imageAsset ? (
+          <Image source={result.imageAsset} style={styles.image} resizeMode="cover" />
+        ) : (
+          <View style={[styles.image, styles.imageFallback]}>
+            <Text style={styles.fallbackText}>NO FRAME</Text>
+          </View>
+        )}
+        <Text style={styles.tapHint}>Tap to enlarge</Text>
       </View>
 
       <View style={styles.meta}>
-        {scanned ? (
-          <>
-            <StatusBadge status={meta.badge} label={meta.label} />
-            {result.confidence != null && (
-              <Text style={typography.caption}>
-                conf {(result.confidence * 100).toFixed(0)}%
-              </Text>
-            )}
-          </>
-        ) : (
-          <StatusBadge status="neutral" label="Awaiting scan" />
+        <Text style={typography.caption} numberOfLines={1}>
+          {result.caption ?? result.cameraAngle}
+        </Text>
+        <View style={styles.badgeRow}>
+          <StatusBadge status={badge.status} label={badge.label} />
+          {result.confidence != null && (
+            <Text style={styles.conf}>conf {(result.confidence * 100).toFixed(0)}%</Text>
+          )}
+        </View>
+        {result.visibility && result.visibility !== 'clear' && (
+          <Text style={styles.visibility}>{VISIBILITY_LABEL[result.visibility]}</Text>
         )}
       </View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -71,32 +101,66 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: spacing.sm,
-    gap: spacing.sm,
+    overflow: 'hidden',
   },
-  thumb: {
-    borderRadius: radius.sm,
-    height: 70,
+  cardCritical: {
+    borderColor: colors.danger,
+    borderWidth: 1.5,
+  },
+  cardReview: {
+    borderColor: colors.warning,
+    borderWidth: 1.5,
+  },
+  pressed: {
+    opacity: 0.8,
+  },
+  imageWrap: {
+    position: 'relative',
+  },
+  image: {
+    width: '100%',
+    height: 104,
+    backgroundColor: colors.headerBackground,
+  },
+  imageFallback: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 2,
   },
-  thumbRisk: {
-    borderWidth: 1.5,
-    borderColor: colors.danger,
-  },
-  thumbText: {
-    fontSize: 12,
+  fallbackText: {
+    color: colors.headerSubtle,
     fontWeight: '800',
-    color: colors.textMuted,
+    fontSize: 12,
     letterSpacing: 1,
   },
-  thumbAngle: {
+  tapHint: {
+    position: 'absolute',
+    right: spacing.xs,
+    bottom: spacing.xs,
+    color: colors.textInverse,
     fontSize: 10,
-    color: colors.textSecondary,
-    paddingHorizontal: spacing.xs,
+    fontWeight: '700',
+    backgroundColor: 'rgba(11,27,59,0.7)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
   },
   meta: {
-    gap: 4,
+    padding: spacing.sm,
+    gap: spacing.xs,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  conf: {
+    ...typography.caption,
+  },
+  visibility: {
+    ...typography.caption,
+    color: colors.warning,
+    fontWeight: '700',
   },
 });

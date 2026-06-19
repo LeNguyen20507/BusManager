@@ -8,6 +8,7 @@
  *
  * See `backend/FUTURE_DATABASE_SCHEMA.md` for the matching table design.
  */
+import type { ImageSourcePropType } from 'react-native';
 
 // ---------------------------------------------------------------------------
 // People & vehicles
@@ -96,20 +97,37 @@ export interface VerificationChecklist {
 // ---------------------------------------------------------------------------
 
 /**
- * Output contract for a single simulated camera frame.
+ * Output contract for a single simulated FRONT-camera frame.
+ *
+ * The MVP models ONE fixed front-mounted camera looking toward the rear cabin —
+ * not multi-camera coverage. A frame can be uncertain (occlusion / low light),
+ * which is itself a reason to require a manual recheck.
  *
  * Future AI integration: replace the deterministic scenario result with real
  * camera frame capture + edge inference, but keep this same output contract.
  */
 export type ScanFinding = 'empty' | 'possible_occupant' | 'suspicious_object';
 
+/** How well the single front camera could see the cabin in this frame. */
+export type CameraVisibility = 'clear' | 'partially_occluded' | 'low_light' | 'blocked';
+
 export interface CameraScanResult {
   id: string;
-  /** Human label for the camera angle / seat zone, e.g. "Rear Left Row 4". */
+  /** Human label for the framed region, e.g. "Mid aisle" / "Rear seats". */
   cameraAngle: string;
   finding: ScanFinding;
   /** 0–1 simulated confidence. Optional and clearly not from a real model. */
   confidence?: number;
+  /** Visibility quality; anything other than `clear` lowers trust in the frame. */
+  visibility?: CameraVisibility;
+  /** True when the frame cannot be trusted to pass on its own (needs a recheck). */
+  reviewRequired?: boolean;
+  /** Static image asset (require(...)) — a simulated visual, not real AI output. */
+  imageAsset?: ImageSourcePropType;
+  /** The MVP's single-camera hardware concept. */
+  cameraPosition?: 'front_fixed';
+  /** Short human caption shown on the card / preview. */
+  caption?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,7 +137,9 @@ export interface CameraScanResult {
 export type AlertType =
   | 'rear_verification_missing'
   | 'attendance_mismatch'
-  | 'camera_possible_occupant';
+  | 'camera_possible_occupant'
+  /** Suspicious object OR low-confidence/occluded view — needs manual recheck. */
+  | 'camera_review_required';
 
 export type AlertSeverity = 'warning' | 'critical';
 

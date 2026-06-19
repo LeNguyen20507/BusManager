@@ -30,14 +30,24 @@ It is a stepping stone, not throwaway code — keep it clean.
      illustrative `src/data/sampleAttendanceRows.ts` (typed row + mapping to
      `Student`; not wired into the app). **Keep the comparison logic identical.**
 
-3. **AI camera (simulated).** A deterministic 10-frame cabin scan.
-   - Code: `cameraScanService`, `data/cameraScanScenarios.ts`, `CameraScanScreen`.
-   - Modes: `safe`, `risk` (possible occupant), `suspicious` (suspicious object).
-   - MVP decision: `possible_occupant` BLOCKS completion; `suspicious_object` is a
-     non-blocking warning. If production should block on suspicious too, change it
-     in `cameraScanService` + the store and re-enforce server-side.
-   - Future: real frame capture + edge inference. **Keep the per-frame finding
-     contract:** `empty` / `possible_occupant` / `suspicious_object`.
+3. **Front camera (simulated).** ONE fixed front-mounted camera (not 10 cabin
+   cameras) — one safety layer, not proof of safety. Uses sample image frames;
+   no real AI. Tap a frame to view it full-screen.
+   - Code: `cameraScanService`, `data/cameraScanScenarios.ts`, `CameraScanScreen`,
+     `components/ScanImageCard.tsx`. Assets live in `/assets/camera_*.png` +
+     `empty_bus_001.png`, wired via static `require(...)`.
+   - Scenario categories: `clear`, `possible_occupant`, `suspicious_object`,
+     `low_confidence` (occluded / low-light).
+   - Safety-first policy (current): only `clear` passes. `possible_occupant`
+     blocks (critical); `suspicious_object` and `low_confidence` block
+     (review-required). Keep `possible_occupant` blocking; if production relaxes
+     suspicious/low-confidence, change it in `cameraScanService` + the store and
+     re-enforce server-side.
+   - Manual resolve never claims "camera passed" — `cameraResolvedManually` drives
+     a "Manual recheck completed" UI state and the original finding stays logged.
+   - Future: real front-camera feed + edge inference (optionally more cameras /
+     radar by bus type). **Keep the per-frame contract** (`finding`,
+     `visibility`, `reviewRequired`, `confidence`).
 
 ## Important business logic (do not change carelessly)
 
@@ -69,10 +79,17 @@ All of this lives in `src/services/` and is exercised through `useMvpStore`:
     clear the matching stale flag, as does resolving the related alert.
 - **Attendance mismatch → blocking alert.** A mismatch does not prove a child is
   aboard, but the bus cannot be marked safe without a recheck.
-- **Camera possible-occupant → critical blocking alert.**
+- **Front camera policy (safety-first).** Only a clear view passes.
+  `possible_occupant` → critical blocking alert; `suspicious_object` and
+  `low_confidence` (occluded / low-light) → `camera_review_required` blocking
+  alert. The single front camera is one layer, not proof of safety.
+- **Manual recheck ≠ automated pass.** Resolving a camera/attendance alert sets
+  `cameraResolvedManually` / `attendanceResolvedManually`; the gate opens but the
+  UI shows it as a manual recheck and the original finding stays in the audit log.
+  A clean re-run clears the manual flag (a genuine automated pass).
 - **Alerts are the response layer.** While any alert is active, completion is
-  blocked. Resolving an alert "after simulated correction" updates the related
-  state (and clears its stale flag) so the flow can proceed.
+  blocked. Resolving an alert "after recheck" updates the related state (and
+  clears its stale flag) so the flow can proceed.
 - **Dashboard live status.** `selectCurrentVerificationStatus` (store) derives the
   dashboard's current safety status from live state (not just the last completed
   result), with precedence camera risk > attendance mismatch > pending > clear.

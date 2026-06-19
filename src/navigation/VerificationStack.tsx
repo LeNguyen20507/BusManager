@@ -39,7 +39,7 @@ export function VerificationStack() {
       <Stack.Screen
         name="CameraScan"
         component={CameraScanScreen}
-        options={{ title: 'Simulated Camera Scan' }}
+        options={{ title: 'Front Camera Verification' }}
       />
       <Stack.Screen name="Alerts" component={AlertScreen} options={{ title: 'Alerts' }} />
     </Stack.Navigator>

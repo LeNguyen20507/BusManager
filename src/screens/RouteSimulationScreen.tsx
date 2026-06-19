@@ -53,7 +53,11 @@ export function RouteSimulationScreen() {
         />
         {!tripActive && (
           <Text style={[typography.caption, styles.hint]}>
-            Start the trip from Driver Home to advance the route.
+            {tripState === 'end_requested'
+              ? 'Route progression is locked while end-trip verification is in progress.'
+              : tripState === 'completed'
+                ? 'This trip is completed. Start a new trip to simulate route progress again.'
+                : 'Start the trip from Driver Home to advance the route.'}
           </Text>
         )}
       </SectionCard>

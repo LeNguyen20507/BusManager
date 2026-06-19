@@ -4,6 +4,95 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-19 — Front camera image assets + safety-first camera policy (Claude)
+
+### Summary
+
+Integrated the new camera image assets and reframed the camera feature as a
+SINGLE fixed front camera (one safety layer, not full-cabin certainty). Replaced
+the abstract 10-zone scan with real sample frames, a tappable full-screen
+preview, a safety-first blocking policy, and honest manual-resolution semantics.
+Preserved all prior safety rules (lifecycle + checklist gates, stale
+invalidation, fresh-app block) and Codex's route/end-request audit events.
+
+### Image asset integration
+
+- Assets found at `/assets/` (flat), not `src/assets/camera-scenarios/`. Empty
+  frame is `empty_bus_001.png`; the rest match `camera_*` names.
+- `src/data/cameraScanScenarios.ts` rewritten: 4 categories
+  (`clear` / `possible_occupant` / `suspicious_object` / `low_confidence`), each
+  with sample front-camera frames wired via static `require('../../assets/...')`.
+  All 11 images bundle (verified by `expo export`).
+
+### Behavior changes
+
+- **Single front camera** framing throughout UI + docs (was "10-image cabin
+  scan" / "Simulated Camera Scan"). Copy explains limited coverage and that it
+  does not replace the rear walkthrough or attendance.
+- **Safety-first policy:** only a clear view passes. `possible_occupant` →
+  critical alert (blocks); `suspicious_object` and `low_confidence`
+  (occluded / low-light) → new `camera_review_required` alert (blocks). This
+  changes the previous "suspicious = non-blocking" decision.
+- **Manual-resolution clarity (no fake pass):** new `cameraResolvedManually` /
+  `attendanceResolvedManually` flags. Resolving an alert opens the gate but the
+  UI shows "Manual recheck completed" / "Cleared by manual recheck" (never
+  "camera passed"); the original simulated finding stays in the audit log. A
+  clean re-run clears the manual flag (genuine automated pass).
+- **Camera screen:** real image cards (resizeMode cover), tappable → dark
+  full-screen modal (contain) with caption/finding/confidence + Close. 4-category
+  selector with summary. Pre-scan placeholder.
+- **Dashboard** live status now treats `camera_review_required` as camera risk.
+
+### Small UX fixes
+
+- Route screen: state-aware locked message (not_started / end_requested /
+  completed).
+- Check-in: added attendance-source note ("Demo roster mirrors a sample
+  Excel/CSV attendance file…").
+
+### Files changed
+
+- Types: `src/types/index.ts` (CameraScanResult fields, `CameraVisibility`,
+  `camera_review_required`).
+- Data/services: `src/data/cameraScanScenarios.ts`, `src/services/cameraScanService.ts`,
+  `src/services/verificationService.ts`.
+- Store: `src/state/useMvpStore.ts` (scan handling, manual flags, resolveAlert,
+  loadScenario, dashboard selector).
+- Components: `src/components/ScanImageCard.tsx` (+ `getFrameBadge`),
+  `src/components/AlertCard.tsx`, `src/components/index.ts`.
+- Screens: `CameraScanScreen.tsx`, `AttendanceComparisonScreen.tsx`,
+  `RouteSimulationScreen.tsx`, `CheckInScreen.tsx`, `EndTripVerificationScreen.tsx`,
+  `navigation/VerificationStack.tsx`.
+- Copy: `src/constants/copy.ts`.
+- Docs: `README.md`, `docs/MVP_SCOPE.md`, `docs/FUTURE_AGENT_GUIDE.md`,
+  `backend/API_CONTRACT.md`, `backend/TODO_BACKEND.md`, this log.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds**; all 11 camera images
+  bundle and `require`s resolve.
+- Reasoned through scenarios A–E + the fresh-app block (see notes below).
+
+### Workflow audit (no regressions found)
+
+Fresh app cannot complete a trip; verification is locked before end-request;
+route cannot advance after completion; check-in/out gated by trip state;
+attendance comparison invalidates on roster change; camera scan invalidates on
+scenario change; active alerts block completion; resolving is honest (manual vs
+automated); dashboard reflects live status; audit log records route advance,
+end-trip request, scan findings, alert create/resolve, completion.
+
+### Remaining limitations / next steps
+
+- Camera frames are SIMULATED visuals, not real AI output — labeled as such.
+- State is in-memory (resets on restart).
+- Not run on a device/emulator here; verified via type-check + Metro bundle.
+- Future: real front-camera feed + edge inference; optionally more cameras / radar
+  by bus type (without implying full-cabin certainty).
+
+---
+
 ## 2026-06-19 — Rear check as simulated QR/barcode scan (Claude)
 
 ### Summary

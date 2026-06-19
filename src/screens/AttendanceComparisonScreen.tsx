@@ -30,6 +30,7 @@ export function AttendanceComparisonScreen({
   const comparison = useMvpStore((s) => s.attendanceComparison);
   const result = useMvpStore((s) => s.attendanceResult);
   const stale = useMvpStore((s) => s.attendanceStale);
+  const resolvedManually = useMvpStore((s) => s.attendanceResolvedManually);
   const runComparison = useMvpStore((s) => s.runAttendanceComparison);
 
   return (
@@ -38,13 +39,29 @@ export function AttendanceComparisonScreen({
         title="Attendance comparison"
         subtitle="Compare check-in records against check-out records."
         trailing={
-          result ? <StatusBadge status={result === 'clear' ? 'clear' : 'mismatch'} /> : undefined
+          result ? (
+            <StatusBadge
+              status={result === 'clear' ? 'clear' : 'mismatch'}
+              label={result === 'clear' && resolvedManually ? 'Cleared (manual)' : undefined}
+            />
+          ) : undefined
         }
       >
         {/* Attendance changed since the last comparison -> result was reset. */}
         {stale && (
           <View style={styles.staleNote}>
             <Text style={styles.staleText}>Attendance changed. Re-run comparison required.</Text>
+          </View>
+        )}
+
+        {/* Cleared by a manual recheck (not by the data matching) -> stay honest. */}
+        {resolvedManually && (
+          <View style={styles.staleNote}>
+            <Text style={styles.staleText}>
+              Mismatch cleared by manual recheck. The original mismatch remains recorded in
+              the audit log. Re-run the comparison after checking out the missing student
+              for an automated clear.
+            </Text>
           </View>
         )}
 
@@ -70,7 +87,11 @@ export function AttendanceComparisonScreen({
             <Text style={[typography.body, styles.resultLine]}>
               Result:{' '}
               <Text style={{ fontWeight: '800' }}>
-                {result === 'clear' ? 'Clear' : 'Mismatch'}
+                {result === 'clear'
+                  ? resolvedManually
+                    ? 'Cleared by manual recheck'
+                    : 'Clear'
+                  : 'Mismatch'}
               </Text>
             </Text>
           </>

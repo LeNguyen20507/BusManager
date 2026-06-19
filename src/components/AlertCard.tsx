@@ -18,6 +18,7 @@ const ALERT_TITLES: Record<Alert['type'], string> = {
   rear_verification_missing: 'Rear verification missing',
   attendance_mismatch: 'Attendance mismatch',
   camera_possible_occupant: 'Possible occupant detected',
+  camera_review_required: 'Camera review required',
 };
 
 interface AlertCardProps {

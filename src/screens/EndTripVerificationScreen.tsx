@@ -91,7 +91,7 @@ export function EndTripVerificationScreen({
         <SectionCard title="Safety checklist" subtitle="Available after End Trip is requested.">
           <ChecklistItem index={1} title="Rear verification / alarm" status="pending" disabled />
           <ChecklistItem index={2} title="Attendance comparison" status="pending" disabled />
-          <ChecklistItem index={3} title="Simulated camera scan" status="pending" disabled />
+          <ChecklistItem index={3} title="Front camera verification" status="pending" disabled />
           <ChecklistItem index={4} title="Alert status" status="pending" disabled />
         </SectionCard>
       </Screen>
@@ -120,8 +120,8 @@ export function EndTripVerificationScreen({
         />
         <ChecklistItem
           index={3}
-          title="Simulated camera scan"
-          description="Run the 10-image cabin scan"
+          title="Front camera verification"
+          description="Run the single front-camera check"
           status={checklist.cameraScan}
           onPress={() => navigation.navigate('CameraScan')}
         />

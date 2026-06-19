@@ -26,9 +26,15 @@ until the MVP UI has been validated with stakeholders.
      dashboard can come later.
 
 5. **Add real camera / edge-device input.**
-   - Replace `src/data/cameraScanScenarios.ts` + `cameraScanService.ts` with real
-     frame capture and edge inference. Keep the per-frame finding contract
-     (`empty` / `possible_occupant` / `suspicious_object`).
+   - The MVP models ONE fixed front camera (one safety layer, not full coverage).
+     Replace `src/data/cameraScanScenarios.ts` + `cameraScanService.ts` with real
+     front-camera capture and edge inference. Keep the per-frame contract
+     (`finding`: empty / possible_occupant / suspicious_object, plus `visibility`,
+     `reviewRequired`, `confidence`).
+   - Keep the safety-first policy: only a clear view passes; possible occupant
+     (critical) and suspicious / low-confidence (review) block completion.
+   - Optionally add more cameras / radar depending on bus type — but never let the
+     single front camera imply full-cabin certainty.
 
 6. **Add a notification service.**
    - Push/SMS to supervisors when a critical alert is raised.

@@ -54,8 +54,9 @@ POST /trips/:id/attendance-compare
 -> 200 AttendanceComparison       (maps to store.runAttendanceComparison)
 
 POST /trips/:id/camera-scan
-   body: { scenario?: "safe" | "risk" | "suspicious" }  // scenario only while simulated
--> 200 { results: CameraScanResult[], passed: boolean }  (maps to store.runSimulatedCameraScan)
+   // Single fixed front camera. `scenario` only while simulated.
+   body: { scenario?: "clear" | "possible_occupant" | "suspicious_object" | "low_confidence" }
+-> 200 { results: CameraScanResult[], category, passed: boolean }  (maps to store.runSimulatedCameraScan)
 
 POST /trips/:id/complete
 -> 200 Trip                       (maps to store.completeTrip)
@@ -96,9 +97,13 @@ GET /trips/:id/audit-logs
 - A successful `attendance-compare` or `camera-scan` invalidates any previously
   stored result for that trip when its source changed (roster edit / new frames);
   a stale result must never satisfy the gate.
-- The camera-scan endpoint keeps the `scenario` field only while the scan is
-  simulated (`safe` | `risk` | `suspicious`). Once real inference exists, drop
-  `scenario` and return the model's per-frame findings using the same
-  `CameraScanResult` shape. `possible_occupant` blocks completion;
-  `suspicious_object` is a non-blocking warning in the MVP (production may choose
-  to block — decide server-side).
+- The camera is a SINGLE fixed front camera (one safety layer, not full
+  coverage). The camera-scan endpoint keeps the `scenario` field only while
+  simulated. Once real inference exists, drop `scenario` and return the model's
+  per-frame findings using the same `CameraScanResult` shape (with `finding`,
+  `visibility`, `reviewRequired`, `confidence`).
+- Front-camera completion policy the server MUST enforce (safety-first): only a
+  fully clear view passes. `possible_occupant` blocks (critical);
+  `suspicious_object` and low-confidence / occluded views block (review-required).
+  A manual resolution opens the gate but must be recorded as a manual recheck —
+  never overwrite or hide the original finding (audit logs are append-only).
