@@ -149,8 +149,9 @@ Full click-through scripts are in [`docs/MVP_SCOPE.md`](docs/MVP_SCOPE.md).
   until a trip is active. Changing attendance after a comparison invalidates it.
 - **End Trip Verification** — the 5-step safety checklist. Locked with a
   blocked-prerequisite message until end-trip is requested.
-- **Rear Verification** — large confirm button simulating a physical rear alarm
-  button / QR walkthrough.
+- **Rear Verification** — simulates scanning the rear checkpoint QR / barcode:
+  the driver enters the code on the rear sticker (demo code `1234`) to prove they
+  walked to the back of the bus.
 - **Attendance Comparison** — compares check-in vs check-out; mismatch is a
   tracking-failure warning that blocks completion.
 - **Simulated Camera Scan** — 10 placeholder frames; safe / risk / suspicious

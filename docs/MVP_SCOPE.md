@@ -21,8 +21,8 @@ Implemented screens:
   onboard count and audit log.
 - **End Trip Verification** — the five-step safety checklist that gates
   completion.
-- **Rear Verification** — large confirm button representing the manual rear
-  alarm / walkthrough.
+- **Rear Verification** — simulated rear checkpoint QR / barcode scan: enter the
+  code on the rear sticker (demo code `1234`) to confirm the walkthrough.
 - **Attendance Comparison** — compares check-in vs check-out; raises a mismatch
   alert.
 - **Simulated Camera Scan** — 10 placeholder frames; safe / risk / suspicious modes.
@@ -96,7 +96,8 @@ already raised. From there, work the checklist top to bottom.
 
 ### Scenario A — Successful trip
 1. Tap **A — Successful trip** (3 in, 3 out, camera = safe).
-2. Step 1 **Rear verification** → *Confirm Rear Bus Check* (resolves the rear alert).
+2. Step 1 **Rear verification** → enter code `1234` → *Confirm Rear Bus Check*
+   (resolves the rear alert).
 3. Step 2 **Attendance comparison** → *Run comparison* → **Clear**.
 4. Step 3 **Simulated camera scan** → *Run Simulated Scan* → **Passed**.
 5. Step 4 **Alert status** now shows none active.
@@ -104,7 +105,7 @@ already raised. From there, work the checklist top to bottom.
 
 ### Scenario B — Attendance mismatch
 1. Tap **B — Attendance mismatch** (3 in, 2 out).
-2. Step 1 **Rear verification** → *Confirm Rear Bus Check*.
+2. Step 1 **Rear verification** → enter code `1234` → *Confirm Rear Bus Check*.
 3. **Attendance comparison** → *Run comparison* → **Mismatch** + alert raised.
 4. **Complete Trip** stays disabled (blocked).
 5. Resolve either way:
@@ -116,7 +117,8 @@ already raised. From there, work the checklist top to bottom.
 
 ### Scenario C — Camera risk
 1. Tap **C — Camera risk** (attendance clear, camera = risk).
-2. Step 1 **Rear verification** → confirm. **Attendance comparison** → *Run* → **Clear**.
+2. Step 1 **Rear verification** → enter code `1234` → confirm. **Attendance
+   comparison** → *Run* → **Clear**.
 3. **Simulated camera scan** → *Run Simulated Scan* → one **Possible Occupant**
    frame → critical alert, completion blocked.
 4. Resolve either way:

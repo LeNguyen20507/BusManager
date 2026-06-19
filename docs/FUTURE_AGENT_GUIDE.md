@@ -12,10 +12,14 @@ It is a stepping stone, not throwaway code — keep it clean.
 ## The three systems being simulated
 
 1. **Manual alarm / rear verification.** The driver must confirm a physical
-   rear-of-bus walkthrough before a trip can complete.
-   - Code: `RearVerificationScreen`, store `confirmRearVerification`.
-   - Future: replace with a physical rear alarm button or a QR code at the back
-     of the bus.
+   rear-of-bus walkthrough before a trip can complete. Modeled as scanning the
+   rear checkpoint QR / barcode — simulated by entering a code.
+   - Code: `RearVerificationScreen` (code field), `confirmRearVerification`
+     (store), `isValidRearCode` + `REAR_CHECKPOINT_CODE` (verificationService,
+     demo code `1234`).
+   - Future: replace the code field with a real camera QR/barcode scan (or a
+     physical rear alarm button) and verify the scanned token server-side. Keep
+     `confirmRearVerification` as the state mutation.
 
 2. **Attendance.** Students check in and check out. A checked-in-but-not-checked-
    out student is a risk flag.

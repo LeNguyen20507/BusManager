@@ -4,6 +4,40 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-19 — Rear check as simulated QR/barcode scan (Claude)
+
+### Summary
+
+Reworked rear verification from a single confirm button into a simulated QR /
+barcode scan: the driver enters the rear checkpoint code to confirm the
+walkthrough. MVP demo code is `1234`. No real scanner/hardware added.
+
+### Changes
+
+- `src/services/verificationService.ts` — added `REAR_CHECKPOINT_CODE` (`'1234'`)
+  and `isValidRearCode(code)` (the "what code is valid" rule lives in the service,
+  not the screen).
+- `src/screens/RearVerificationScreen.tsx` — faux QR target + code `TextInput`;
+  validates via `isValidRearCode`, shows an error on a wrong code, and only then
+  calls `confirmRearVerification()`. Confirm is disabled until a code is entered;
+  shows a "Demo: enter code 1234" hint. Already-verified state unchanged.
+- Docs: README (screen guide), MVP_SCOPE (screen list + A/B/C steps now say
+  "enter code 1234"), FUTURE_AGENT_GUIDE (rear system), this log.
+
+### Notes / decisions
+
+- The store action `confirmRearVerification` remains the source of truth for the
+  safety state; the screen only simulates the scanner reading the right code.
+- Future hardware: swap the code field for a real camera QR/barcode scan (or a
+  physical rear alarm button) and verify the token server-side.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds** (output discarded).
+
+---
+
 ## 2026-06-18 — Product polish + docs follow-up (Claude)
 
 ### Summary

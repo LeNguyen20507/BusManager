@@ -17,6 +17,25 @@ import { createAuditLog } from './auditLogService';
 import { generateId } from './ids';
 
 // ---------------------------------------------------------------------------
+// Rear checkpoint code (simulated QR / barcode scan)
+// ---------------------------------------------------------------------------
+
+/**
+ * Demo rear-checkpoint code. The driver "scans" the QR / barcode at the back of
+ * the bus by entering this code, proving they walked to the rear.
+ *
+ * Future hardware integration: replace this with a real QR / barcode scan. The
+ * sticker at the rear encodes a token verified against the bus/trip config
+ * (ideally server-side); typing a code is only the MVP stand-in for that scan.
+ */
+export const REAR_CHECKPOINT_CODE = '1234';
+
+/** Whether a scanned/typed rear code matches the expected checkpoint code. */
+export function isValidRearCode(code: string): boolean {
+  return code.trim() === REAR_CHECKPOINT_CODE;
+}
+
+// ---------------------------------------------------------------------------
 // Alerts — the response layer that blocks unsafe completion
 // ---------------------------------------------------------------------------
 
