@@ -4,6 +4,67 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-19 — Demo-readiness pass: verify Codex findings, fix 3 real issues (Claude)
+
+### What I verified (independent check of Codex's hypotheses)
+
+- **Lifecycle / safety gate — already OK.** Fresh app cannot complete (verification
+  locked until `end_requested`); `completeTrip` requires lifecycle + checklist;
+  verification actions are no-ops before end-request; active alerts block. No change.
+- **Attendance invalidation — already OK.** Check-in/out reset a prior comparison
+  (stale) and the screen shows "Re-run comparison required"; manual resolve is
+  labeled "Cleared by manual recheck" with the original mismatch retained. No change.
+- **Camera classification — CONFIRMED BUG, fixed.** `cameraScanService` filtered
+  low-confidence by `reviewRequired === true` and ran it BEFORE the suspicious
+  check. Suspicious-object frames have `reviewRequired: true`, so they were
+  misclassified as `low_confidence` (wrong outcome/copy + mismatched alert vs
+  banner). Fixed precedence to occupant → suspicious → low-confidence → clear, and
+  keyed low-confidence on VISIBILITY (occluded / low-light / blocked), not
+  `reviewRequired`.
+- **Manual alert resolution — already OK.** Camera/attendance manual resolve uses
+  `cameraResolvedManually` / `attendanceResolvedManually`; UI shows "Manual recheck
+  completed" / "Cleared by manual recheck" (never "camera passed"); audit log keeps
+  the original finding. No change.
+- **Route disabled copy — already OK.** State-aware (not_started / end_requested /
+  completed). No change.
+- **Audit log wording — CONFIRMED, fixed.** Subtitle said "Chronological record"
+  but the list is newest-first → changed to "Accountability timeline — latest
+  events first." Ordering unchanged.
+- **Camera image modal — improved (low risk).** Already `resizeMode="contain"` with
+  a clear Close + tap-backdrop-to-close. Hardened against small screens: the modal
+  card is capped at `maxHeight: '88%'` and its content is in a `ScrollView`, image
+  height 300 → 260. No redesign.
+- **Attendance source note — already OK.** Check-in shows the Excel/CSV note. No change.
+
+### Files changed
+
+- `src/services/cameraScanService.ts` — classification precedence + visibility-based
+  low confidence (the real camera bug).
+- `src/screens/AuditLogScreen.tsx` — subtitle wording.
+- `src/screens/CameraScanScreen.tsx` — scroll-safe full-view modal.
+- `docs/AGENT_LOG.md` — this entry.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds**.
+- Re-reasoned the demo flows; the suspicious scenario now reports suspicious-object
+  review (was low-confidence). Camera policy unchanged otherwise: only Clear passes;
+  possible occupant = critical block; suspicious + low-confidence = review block.
+
+### Demo recording notes
+
+- Do a FULL reload before recording (`r` in Metro, or `npx expo start -c`) — Fast
+  Refresh can keep a stale store value from earlier id renames.
+- Camera "Clear" scenario = `empty_bus_001.png`; the other categories' sample
+  frames look similar to the eye (simulated visuals) — the badge/category is
+  driven by scenario data, which is the honest "not real AI" story. Mention that
+  on camera while demoing.
+- Suspicious vs Low confidence are reachable from the Front Camera scenario
+  selector (not the A/B/C preset buttons).
+
+---
+
 ## 2026-06-19 — Front camera image assets + safety-first camera policy (Claude)
 
 ### Summary

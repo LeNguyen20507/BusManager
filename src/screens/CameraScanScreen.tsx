@@ -11,7 +11,7 @@
  * gate but is shown as manual — it never claims the camera itself was clear.
  */
 import { useState } from 'react';
-import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   AppButton,
@@ -182,22 +182,29 @@ function FramePreviewModal({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.modalBackdrop} onPress={onClose}>
-        {/* Inner press is swallowed so tapping the card doesn't close. */}
+        {/* Inner press is swallowed so tapping the card doesn't close. The card is
+            capped in height and its content scrolls, so it never overflows a
+            small phone screen. */}
         <Pressable style={styles.modalCard} onPress={() => {}}>
-          {frame.imageAsset && (
-            <Image source={frame.imageAsset} style={styles.modalImage} resizeMode="contain" />
-          )}
-          <Text style={styles.modalCaption}>{frame.caption ?? frame.cameraAngle}</Text>
-          <View style={styles.modalBadgeRow}>
-            <StatusBadge status={badge.status} label={badge.label} />
-            {frame.confidence != null && (
-              <Text style={styles.modalMeta}>conf {(frame.confidence * 100).toFixed(0)}%</Text>
+          <ScrollView
+            contentContainerStyle={styles.modalScroll}
+            showsVerticalScrollIndicator={false}
+          >
+            {frame.imageAsset && (
+              <Image source={frame.imageAsset} style={styles.modalImage} resizeMode="contain" />
             )}
-          </View>
-          <Text style={styles.modalNote}>
-            Simulated front-camera frame — not real AI output.
-          </Text>
-          <AppButton label="Close" variant="secondary" onPress={onClose} style={styles.modalClose} />
+            <Text style={styles.modalCaption}>{frame.caption ?? frame.cameraAngle}</Text>
+            <View style={styles.modalBadgeRow}>
+              <StatusBadge status={badge.status} label={badge.label} />
+              {frame.confidence != null && (
+                <Text style={styles.modalMeta}>conf {(frame.confidence * 100).toFixed(0)}%</Text>
+              )}
+            </View>
+            <Text style={styles.modalNote}>
+              Simulated front-camera frame — not real AI output.
+            </Text>
+            <AppButton label="Close" variant="secondary" onPress={onClose} style={styles.modalClose} />
+          </ScrollView>
         </Pressable>
       </Pressable>
     </Modal>
@@ -305,14 +312,17 @@ const styles = StyleSheet.create({
   },
   modalCard: {
     width: '100%',
+    maxHeight: '88%',
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
+  },
+  modalScroll: {
     gap: spacing.md,
   },
   modalImage: {
     width: '100%',
-    height: 300,
+    height: 260,
     borderRadius: radius.md,
     backgroundColor: colors.headerBackground,
   },

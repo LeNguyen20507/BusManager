@@ -43,7 +43,7 @@ export function AuditLogScreen() {
 
   return (
     <Screen>
-      <SectionCard title="Audit log" subtitle="Chronological record of this trip.">
+      <SectionCard title="Audit log" subtitle="Accountability timeline — latest events first.">
         {auditLogs.length === 0 ? (
           <Text style={typography.bodyMuted}>
             No events yet. Start a trip and the timeline will populate here.
