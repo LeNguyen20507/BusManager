@@ -69,7 +69,7 @@ shapes, same comparison logic).
 
 ## 5. Technologies used
 
-- **Expo** + **React Native** + **TypeScript**
+- **Expo SDK 54** + **React Native 0.81** + **React 19** + **TypeScript**
 - **React Navigation** (bottom tabs + a verification stack)
 - **Zustand** for local, in-memory state (single source of truth)
 - **@expo/vector-icons** (Ionicons) for tab icons
@@ -89,6 +89,16 @@ Then:
 - Press **a** for Android (emulator or **Expo Go** on a device).
 - Press **i** for iOS (macOS only).
 - Or scan the QR code with **Expo Go** on a physical phone.
+
+### iPhone (Expo Go) testing
+
+This project targets **Expo SDK 54**, which matches current Expo Go.
+
+1. Install the latest **Expo Go** from the App Store.
+2. Run `npx expo start -c` (the `-c` clears the Metro cache).
+3. Scan the QR code with the iPhone camera / Expo Go.
+4. Before recording a demo, do a **full reload** (shake → Reload) to avoid stale
+   Fast-Refresh state.
 
 Type-check at any time:
 
