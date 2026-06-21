@@ -23,12 +23,8 @@ import {
   getFrameBadge,
 } from '@/components';
 import { colors } from '@/constants/colors';
-import { disclaimers, labels, messages } from '@/constants/copy';
+import { labels, messages } from '@/constants/copy';
 import { radius, spacing, typography } from '@/constants/theme';
-import {
-  cameraScenarios,
-  type CameraScenarioId,
-} from '@/data/cameraScanScenarios';
 import { useMvpStore } from '@/state/useMvpStore';
 import type { CameraScanResult } from '@/types';
 import type { VerificationScreenProps } from '@/navigation/types';
@@ -36,10 +32,7 @@ import type { VerificationScreenProps } from '@/navigation/types';
 export function CameraScanScreen({ navigation }: VerificationScreenProps<'CameraScan'>) {
   const cameraScanResults = useMvpStore((s) => s.cameraScanResults);
   const cameraResult = useMvpStore((s) => s.cameraResult);
-  const cameraScenario = useMvpStore((s) => s.cameraScenario);
-  const stale = useMvpStore((s) => s.cameraStale);
   const resolvedManually = useMvpStore((s) => s.cameraResolvedManually);
-  const setCameraScenario = useMvpStore((s) => s.setCameraScenario);
   const runScan = useMvpStore((s) => s.runSimulatedCameraScan);
 
   // Full-screen preview state (tap a frame to enlarge).
@@ -49,15 +42,12 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
   const passed = cameraResult === 'passed';
   const hasOccupant = cameraScanResults.some((f) => f.finding === 'possible_occupant');
   const hasSuspicious = cameraScanResults.some((f) => f.finding === 'suspicious_object');
-  // Fall back to `clear` if the store holds an unknown id (e.g. a stale value
-  // preserved across a hot reload after an id rename) so render can't crash.
-  const scenario = cameraScenarios[cameraScenario] ?? cameraScenarios.clear;
 
   return (
     <Screen>
       <SectionCard
         title={labels.simulatedCameraScan}
-        subtitle="One fixed front camera — assists the final check, does not replace it."
+        subtitle="One fixed front camera — runs the condition configured for this trip."
         trailing={
           cameraResult ? (
             <StatusBadge
@@ -67,36 +57,12 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
           ) : undefined
         }
       >
-        {/* Scenario selector — deterministic demo categories (2-column wrap). */}
-        <Text style={typography.label}>Scenario</Text>
-        <View style={styles.segmentWrap}>
-          {(Object.keys(cameraScenarios) as CameraScenarioId[]).map((id) => {
-            const active = cameraScenario === id;
-            return (
-              <Pressable
-                key={id}
-                onPress={() => setCameraScenario(id)}
-                style={[styles.segment, active && styles.segmentActive]}
-              >
-                <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                  {cameraScenarios[id].label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={[typography.caption, styles.scenarioSummary]}>{scenario.summary}</Text>
-
-        {stale && (
-          <View style={styles.staleNote}>
-            <Text style={styles.staleText}>Scenario changed. Re-run scan required.</Text>
-          </View>
-        )}
-
+        <Text style={[typography.bodyMuted, styles.scanIntro]}>
+          The front-camera condition is set when the trip is configured. Tap to run the scan.
+        </Text>
         <AppButton
           label={scanned ? 'Re-run Front Camera Scan' : 'Run Front Camera Scan'}
           onPress={runScan}
-          style={{ marginTop: spacing.md }}
         />
       </SectionCard>
 
@@ -156,13 +122,11 @@ export function CameraScanScreen({ navigation }: VerificationScreenProps<'Camera
           <View style={styles.placeholder}>
             <Text style={styles.placeholderText}>FRONT CAMERA</Text>
             <Text style={typography.bodyMuted}>
-              Awaiting capture. Choose a scenario and run the scan.
+              Awaiting capture. Tap Run Front Camera Scan.
             </Text>
           </View>
         )}
       </SectionCard>
-
-      <InfoNote label={labels.simulatedCameraScan} text={disclaimers.cameraScan} />
 
       <FramePreviewModal frame={preview} onClose={() => setPreview(null)} />
     </Screen>
@@ -212,48 +176,8 @@ function FramePreviewModal({
 }
 
 const styles = StyleSheet.create({
-  segmentWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    marginTop: spacing.sm,
-    gap: spacing.sm,
-  },
-  segment: {
-    width: '48%',
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    alignItems: 'center',
-  },
-  segmentActive: {
-    borderColor: colors.accent,
-    backgroundColor: colors.accentSoft,
-  },
-  segmentText: {
-    fontWeight: '700',
-    fontSize: 13,
-    color: colors.textMuted,
-    textAlign: 'center',
-  },
-  segmentTextActive: {
-    color: colors.accent,
-  },
-  scenarioSummary: {
-    marginTop: spacing.sm,
-  },
-  staleNote: {
-    backgroundColor: colors.warningSoft,
-    borderRadius: radius.sm,
-    padding: spacing.md,
-    marginTop: spacing.md,
-  },
-  staleText: {
-    color: colors.warning,
-    fontWeight: '700',
-    fontSize: 13,
+  scanIntro: {
+    marginBottom: spacing.md,
   },
   riskBanner: {
     backgroundColor: colors.dangerSoft,

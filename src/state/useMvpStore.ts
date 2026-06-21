@@ -53,13 +53,102 @@ import type {
 // Demo scenario presets (Section 6 of the brief)
 // ---------------------------------------------------------------------------
 
-export type DemoScenarioId = 'A' | 'B' | 'C';
+export type DemoScenarioId =
+  | 'safe'
+  | 'attendance_mismatch'
+  | 'camera_possible_occupant'
+  | 'suspicious_object'
+  | 'low_confidence';
 
-export const demoScenarioLabels: Record<DemoScenarioId, string> = {
-  A: 'A — Successful trip',
-  B: 'B — Attendance mismatch',
-  C: 'C — Camera risk',
-};
+/** Tone for the scenario's status badge (kept within the restrained palette). */
+export type ScenarioBadgeTone = 'safe' | 'warning' | 'critical';
+
+export interface DemoScenarioMeta {
+  id: DemoScenarioId;
+  name: string;
+  description: string;
+  badgeLabel: string;
+  badgeTone: ScenarioBadgeTone;
+}
+
+/**
+ * Prepared route conditions selectable from the "Configure Demo Scenario" modal.
+ * Each one preloads the end-trip verification with a specific condition so the
+ * driver can demonstrate that gate. Order = display order.
+ */
+export const demoScenarios: DemoScenarioMeta[] = [
+  {
+    id: 'safe',
+    name: 'Normal Safe Trip',
+    description:
+      'All students check out, rear verification passes, camera shows an empty cabin.',
+    badgeLabel: 'Safe',
+    badgeTone: 'safe',
+  },
+  {
+    id: 'attendance_mismatch',
+    name: 'Attendance Mismatch',
+    description: 'One student is checked in but missing checkout until rechecked.',
+    badgeLabel: 'Tracking Alert',
+    badgeTone: 'warning',
+  },
+  {
+    id: 'camera_possible_occupant',
+    name: 'Camera Possible Occupant',
+    description:
+      'Front camera simulation flags a possible occupant and blocks completion.',
+    badgeLabel: 'Critical',
+    badgeTone: 'critical',
+  },
+  {
+    id: 'suspicious_object',
+    name: 'Suspicious Object Review',
+    description: 'Camera shows a bag/object that requires review before completion.',
+    badgeLabel: 'Review Required',
+    badgeTone: 'warning',
+  },
+  {
+    id: 'low_confidence',
+    name: 'Low Confidence / Occluded',
+    description:
+      'Camera visibility is limited by occlusion or low light and requires manual recheck.',
+    badgeLabel: 'Low Confidence',
+    badgeTone: 'warning',
+  },
+];
+
+/** Quick lookup by id (used for the Home summary). */
+export const demoScenarioById: Record<DemoScenarioId, DemoScenarioMeta> =
+  Object.fromEntries(demoScenarios.map((s) => [s.id, s])) as Record<
+    DemoScenarioId,
+    DemoScenarioMeta
+  >;
+
+/** The front-camera condition each demo scenario produces during verification. */
+export function cameraScenarioForDemo(id: DemoScenarioId): CameraScenarioId {
+  switch (id) {
+    case 'camera_possible_occupant':
+      return 'possible_occupant';
+    case 'suspicious_object':
+      return 'suspicious_object';
+    case 'low_confidence':
+      return 'low_confidence';
+    default:
+      return 'clear'; // safe + attendance_mismatch keep a clear camera
+  }
+}
+
+/**
+ * Scenarios eligible for randomization when the driver starts a trip without
+ * configuring one. Excludes attendance_mismatch (that needs a manual skipped
+ * checkout to show), so randomization only varies the front-camera outcome.
+ */
+const RANDOM_SCENARIO_IDS: DemoScenarioId[] = [
+  'safe',
+  'camera_possible_occupant',
+  'suspicious_object',
+  'low_confidence',
+];
 
 // ---------------------------------------------------------------------------
 // Store shape
@@ -92,6 +181,9 @@ interface MvpState {
   // check passed — the original finding stays recorded in the audit log.
   attendanceResolvedManually: boolean;
   cameraResolvedManually: boolean;
+
+  // Which prepared demo scenario is currently loaded (for the Home summary).
+  activeScenario: DemoScenarioId | null;
 
   // Records
   attendanceEvents: AttendanceEvent[];
@@ -141,6 +233,7 @@ function baselineState() {
     cameraStale: false,
     attendanceResolvedManually: false,
     cameraResolvedManually: false,
+    activeScenario: null as DemoScenarioId | null,
     attendanceEvents: [],
     alerts: [],
     auditLogs: [],
@@ -163,15 +256,27 @@ export const useMvpStore = create<MvpState>((set, get) => ({
   // -------------------------------------------------------------------------
 
   /**
-   * Start Trip begins the simulated route and creates an audit log event. In
-   * production this would also notify the backend that the bus is active.
+   * Start Trip begins the simulated route and creates an audit log event. If the
+   * driver did not configure a demo scenario, one camera condition is randomized
+   * so the run is not always "clear" (keeps the demo varied without manual setup).
    */
   startTrip: () => {
-    const { trip, route, auditLogs } = get();
+    const { trip, route, auditLogs, activeScenario, cameraScenario } = get();
     if (trip.state !== 'not_started') return;
+
+    let nextActive = activeScenario;
+    let nextCamera = cameraScenario;
+    if (activeScenario == null) {
+      const picked = RANDOM_SCENARIO_IDS[Math.floor(Math.random() * RANDOM_SCENARIO_IDS.length)];
+      nextActive = picked;
+      nextCamera = cameraScenarioForDemo(picked);
+    }
+
     set({
       trip: { ...trip, state: 'in_progress', startedAt: Date.now() },
       route: { ...route, status: 'in_progress' },
+      activeScenario: nextActive,
+      cameraScenario: nextCamera,
       auditLogs: [createAuditLog('trip_started', `Trip started on ${route.name}.`), ...auditLogs],
     });
   },
@@ -597,69 +702,22 @@ export const useMvpStore = create<MvpState>((set, get) => ({
   reset: () => set({ ...baselineState() }),
 
   /**
-   * Preload one of the three demo scenarios so a manager can jump straight to
-   * the End Trip Verification flow. Each scenario simulates the full
-   * pre-verification sequence (start -> check in/out -> request end), so it
-   * lands in `end_requested` with verification ready and the rear-check alert
-   * already raised — exactly the state the manual flow produces.
+   * Configure a demo scenario BEFORE the run. This only sets the front-camera
+   * condition the verification scan will report (and records which scenario is
+   * active for the Home summary). It resets to a clean baseline and leaves the
+   * trip `not_started`, so the driver then walks the full flow normally:
+   * Start Trip -> check in -> route -> check out -> request end -> verification.
+   *
+   * Only allowed from `not_started` (the UI gates this; reset to reconfigure).
+   * Attendance Mismatch keeps a clear camera — the demoer leaves one student
+   * unchecked at check-out to produce the tracking alert.
    */
   loadScenario: (scenario) => {
-    const base = baselineState();
-    const students = base.students.map((s) => ({ ...s }));
-    const events: AttendanceEvent[] = [];
-    const logs: AuditLog[] = [createAuditLog('trip_started', `Trip started on ${base.route.name}.`)];
-
-    const checkIn = (s: Student) => {
-      s.state = 'checked_in';
-      events.unshift({
-        id: generateId('att'),
-        studentId: s.id,
-        studentName: s.name,
-        type: 'check_in',
-        timestamp: Date.now(),
-      });
-      logs.unshift(createAuditLog('student_checked_in', `${s.name} checked in.`));
-    };
-    const checkOut = (s: Student) => {
-      s.state = 'checked_out';
-      events.unshift({
-        id: generateId('att'),
-        studentId: s.id,
-        studentName: s.name,
-        type: 'check_out',
-        timestamp: Date.now(),
-      });
-      logs.unshift(createAuditLog('student_checked_out', `${s.name} checked out.`));
-    };
-
-    // All scenarios board every student.
-    students.forEach(checkIn);
-
-    if (scenario === 'A') {
-      students.forEach(checkOut);
-    } else if (scenario === 'B') {
-      // Leave the last student checked in -> attendance mismatch.
-      students.slice(0, -1).forEach(checkOut);
-    } else {
-      // Scenario C: attendance is clear, but the camera scenario carries risk.
-      students.forEach(checkOut);
-    }
-
-    // End-trip has been requested but rear check is not yet done -> rear alert,
-    // matching what requestEndTrip() produces in the manual flow.
-    const rearAlert = buildAlert('rear_verification_missing');
-    logs.unshift(createAuditLog('end_trip_requested', 'End trip requested; verification started.'));
-    logs.unshift(createAuditLog('alert_created', rearAlert.reason));
-
+    if (get().trip.state !== 'not_started') return;
     set({
-      ...base,
-      students,
-      attendanceEvents: events,
-      auditLogs: logs,
-      alerts: [rearAlert],
-      trip: { ...base.trip, state: 'end_requested', startedAt: Date.now() },
-      route: { ...base.route, status: 'in_progress', currentStopIndex: base.route.stops.length - 1 },
-      cameraScenario: scenario === 'C' ? 'possible_occupant' : 'clear',
+      ...baselineState(),
+      activeScenario: scenario,
+      cameraScenario: cameraScenarioForDemo(scenario),
     });
   },
 }));

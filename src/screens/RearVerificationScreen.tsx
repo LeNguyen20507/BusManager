@@ -14,9 +14,8 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { AppButton, InfoNote, Screen, SectionCard, StatusBadge } from '@/components';
+import { AppButton, Screen, SectionCard, StatusBadge } from '@/components';
 import { colors } from '@/constants/colors';
-import { disclaimers } from '@/constants/copy';
 import { radius, spacing, typography } from '@/constants/theme';
 import { REAR_CHECKPOINT_CODE, isValidRearCode } from '@/services/verificationService';
 import { useMvpStore } from '@/state/useMvpStore';
@@ -99,8 +98,6 @@ export function RearVerificationScreen({
           </>
         )}
       </SectionCard>
-
-      <InfoNote text={disclaimers.rearVerification} />
     </Screen>
   );
 }

@@ -11,15 +11,8 @@
  */
 import { StyleSheet, Text, View } from 'react-native';
 
-import {
-  AppButton,
-  InfoNote,
-  Screen,
-  SectionCard,
-  StatusBadge,
-} from '@/components';
+import { AppButton, Screen, SectionCard, StatusBadge } from '@/components';
 import { colors } from '@/constants/colors';
-import { labels } from '@/constants/copy';
 import { spacing, typography } from '@/constants/theme';
 import { useMvpStore } from '@/state/useMvpStore';
 import type { VerificationScreenProps } from '@/navigation/types';
@@ -124,11 +117,6 @@ export function AttendanceComparisonScreen({
           </View>
         )}
       </SectionCard>
-
-      <InfoNote
-        label={labels.demoAttendance}
-        text="A mismatch raises a warning alert and blocks completion. Check out the missing student(s) and re-run, or resolve the alert after a verified recheck."
-      />
     </Screen>
   );
 }

@@ -8,7 +8,6 @@ import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 
 import { InfoNote, Screen, SectionCard, StatusBadge, StudentRow } from '@/components';
-import { disclaimers, labels } from '@/constants/copy';
 import { typography } from '@/constants/theme';
 import { useMvpStore } from '@/state/useMvpStore';
 
@@ -77,8 +76,6 @@ export function CheckOutScreen() {
           </Text>
         </View>
       </SectionCard>
-
-      <InfoNote label={labels.demoAttendance} text={disclaimers.attendance} />
     </Screen>
   );
 }

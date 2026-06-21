@@ -7,7 +7,7 @@
  */
 import { StyleSheet, Text, View } from 'react-native';
 
-import { AlertCard, InfoNote, Screen, SectionCard, StatusBadge } from '@/components';
+import { AlertCard, Screen, SectionCard, StatusBadge } from '@/components';
 import { colors } from '@/constants/colors';
 import { spacing, typography } from '@/constants/theme';
 import { useActiveAlerts, useMvpStore } from '@/state/useMvpStore';
@@ -53,8 +53,6 @@ export function AlertScreen() {
           </View>
         </SectionCard>
       )}
-
-      <InfoNote text="Alerts are the response layer. A trip cannot be completed while any alert is active — resolving one clears its block." />
     </Screen>
   );
 }

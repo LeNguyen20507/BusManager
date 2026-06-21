@@ -4,6 +4,144 @@ A chronological record of work done by each agent. Newest entry on top.
 
 ---
 
+## 2026-06-20 — Configure-before-run scenarios + smoother demo UI (Claude)
+
+### Summary
+
+Made the front-camera condition configurable BEFORE the run (no manual picking
+mid-verification), added randomization when nothing is configured, removed the
+grey honesty notes from screen bottoms, and made Driver Home a compact
+non-scrolling screen with the scenario config behind a header button.
+
+### Changes
+
+1. **Configure-only scenarios.** `loadScenario` no longer fast-forwards to
+   verification. It now resets to a clean baseline, sets the run's front-camera
+   condition (`cameraScenario`) + `activeScenario`, and leaves the trip
+   `not_started` so the driver walks the full flow. Allowed only from
+   `not_started` (reset to reconfigure). Added `cameraScenarioForDemo()` helper.
+2. **Randomize when unset.** `startTrip` randomizes the camera condition among
+   Clear / Possible Occupant / Suspicious Object / Low Confidence when no scenario
+   was configured (attendance_mismatch excluded — it needs a manual skipped
+   checkout to show). The picked scenario is recorded for the Home summary.
+3. **Camera screen no longer has a manual selector.** It runs the pre-configured
+   (or randomized) condition; removed the scenario segmented control, the
+   scenario summary (which leaked the outcome), and the stale note. "Run Front
+   Camera Scan" just runs it.
+4. **Removed grey bottom notes** (Route, Check-in source note, Camera, Rear) for a
+   clean demo. Honesty is still carried by screen titles ("Simulated Front Camera
+   Verification"), scenario badges, result banners, and docs.
+5. **Driver Home revamped into a non-scrolling dashboard.** Config moved to a
+   top-right header button (Ionicons `options-outline`) opening the bottom-sheet
+   modal; removed the body scenario card; compact "Scenario" row in Trip overview
+   ("Random on start" until set). The lower half is a **quick-access tile grid**
+   (Route / Attendance / Dashboard / Logs) that flexes to fill the remaining
+   space, so there is no dead gap and the primary action stays prominent.
+   `Screen scroll={false}` (the Screen component applies padding/spacing in
+   non-scroll mode too).
+6. **Scenario modal locked state.** When a trip is active, the modal shows "Reset
+   the demo before changing the scenario" with Close + Reset demo.
+
+### Files changed
+
+- `src/state/useMvpStore.ts` — configure-only `loadScenario`, randomize in
+  `startTrip`, `cameraScenarioForDemo` + `RANDOM_SCENARIO_IDS`.
+- `src/components/ScenarioSetupModal.tsx` — `locked` + `onReset`.
+- `src/components/Screen.tsx` — non-scroll padding/spacing.
+- `src/screens/DriverHomeScreen.tsx` — header button, non-scroll, scenario row.
+- `src/screens/CameraScanScreen.tsx` — removed selector/stale/summary.
+- `src/screens/{RouteSimulation,CheckIn,Rear}…` + Camera — removed bottom notes.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds** (960 modules).
+- Safety gates unchanged (lifecycle + checklist still enforced in store).
+
+### Demo recording notes
+
+- Tap the top-right **config icon** on Driver Home → pick a scenario → Apply →
+  Start Trip → walk the flow. The camera step just runs the configured condition.
+- No scenario configured → Start Trip randomizes the camera outcome.
+- For Attendance Mismatch, leave one student unchecked at Check-out.
+- To change scenario after starting, open config → Reset demo.
+- Note: `docs/MVP_SCOPE.md` per-scenario scripts still describe the older
+  one-tap/fast-forward flow; they need a refresh in a later doc pass.
+
+---
+
+## 2026-06-20 — MVP demo polish: scenario modal + cleaner screens (Claude)
+
+### Summary
+
+Made the app feel like a real driver MVP rather than a test panel. Replaced the
+exposed scenario buttons on Driver Home with a single "Configure Demo Scenario"
+control that opens a bottom-sheet modal, and removed developer-looking helper
+paragraphs from screen bottoms (kept short honesty labels). No safety-logic
+changes; the existing scenario preset (`loadScenario`) is reused.
+
+### Scenario configuration (new UX)
+
+- Driver Home no longer shows the row of scenario buttons + backend note.
+- New **Demo Scenario** card (when trip `not_started`) with a secondary
+  **Configure Demo Scenario** button → opens `ScenarioSetupModal`.
+- Modal: white bottom-sheet, navy title, subtitle, 5 selectable scenario cards
+  (name + 1-line description + status badge), Cancel / Apply Scenario. Scrollable,
+  SafeAreaView bottom inset.
+- 5 scenarios: Normal Safe Trip (Safe/green), Attendance Mismatch (Tracking
+  Alert/amber), Camera Possible Occupant (Critical/red), Suspicious Object Review
+  (Review Required/amber), Low Confidence / Occluded (Low Confidence/amber).
+- Apply preloads the end-trip verification with that condition and records
+  `activeScenario`. Home then shows a compact **Selected Scenario** summary +
+  "Reset the demo before changing scenario." + Reset demo button. Configuring is
+  only available from `not_started` (otherwise the locked summary shows).
+
+### Store changes
+
+- `DemoScenarioId` is now 5 semantic ids; added `demoScenarios` metadata
+  (name/description/badge) + `demoScenarioById`; added `activeScenario` state
+  (cleared by `reset`). `loadScenario` extended to map all 5 to the right
+  attendance + camera condition. Removed the old `demoScenarioLabels`.
+
+### Screen cleanup (removed dev-looking bottom notes; kept short honesty labels)
+
+- DriverHome: removed "Demo scenarios" buttons card + "Future Backend Placeholder"
+  note.
+- Removed long bottom InfoNotes: EndTripVerification, AttendanceComparison,
+  AlertScreen, AuditLog, Check-out, and the duplicate attendance disclaimer on
+  Check-in (kept the Excel/CSV source note).
+- Shortened to one-line honesty labels: Route ("Simulated route progress — local
+  demo"), Camera ("Single front-camera simulation — … not real AI …"), Rear
+  ("Rear checkpoint scan — local MVP stand-in").
+- Removed now-unused imports accordingly.
+
+### Files changed
+
+- `src/state/useMvpStore.ts` — scenario metadata, `activeScenario`, `loadScenario`.
+- `src/components/ScenarioSetupModal.tsx` (new), `src/components/index.ts`.
+- `src/screens/DriverHomeScreen.tsx` — Configure card + summary + modal wiring.
+- `src/screens/{RouteSimulation,CheckIn,CheckOut,EndTripVerification,
+  RearVerification,AttendanceComparison,Alert,AuditLog,CameraScan}Screen.tsx` —
+  bottom-note cleanup / shortening.
+- `docs/AGENT_LOG.md`.
+
+### Verification
+
+- `npx tsc --noEmit` — **passes**.
+- `npx expo export --platform ios` — **bundle succeeds** (960 modules).
+- Safety gates unchanged (no store gate logic touched). Scenario presets feed the
+  same verification flow as before.
+
+### Demo recording notes
+
+- Configure scenario from Home (trip not started) → Apply → Continue Verification.
+- To change scenario after applying, tap **Reset demo** first.
+- Full reload before recording (Fast Refresh can keep stale store state).
+- Verify on the iPhone: bottom-sheet height + scroll, Apply/Cancel reachable above
+  the home indicator, and that Home isn't crowded.
+
+---
+
 ## 2026-06-20 — Upgrade Expo SDK 52 → 54 (for iPhone Expo Go) (Claude)
 
 ### Summary

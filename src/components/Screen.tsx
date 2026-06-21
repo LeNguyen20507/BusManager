@@ -19,7 +19,8 @@ interface ScreenProps {
 
 export function Screen({ children, scroll = true }: ScreenProps) {
   if (!scroll) {
-    return <View style={styles.container}>{children}</View>;
+    // Non-scroll screens still get the same padding/spacing as scrolling ones.
+    return <View style={[styles.container, styles.content]}>{children}</View>;
   }
   return (
     <ScrollView

@@ -9,7 +9,6 @@ import { useMemo } from 'react';
 import { Text, View } from 'react-native';
 
 import { InfoNote, Screen, SectionCard, StatusBadge, StudentRow } from '@/components';
-import { disclaimers, labels } from '@/constants/copy';
 import { typography } from '@/constants/theme';
 import { useMvpStore } from '@/state/useMvpStore';
 
@@ -69,12 +68,6 @@ export function CheckInScreen() {
           </Text>
         </View>
       </SectionCard>
-
-      <InfoNote
-        label={labels.demoAttendance}
-        text="Demo roster mirrors a sample Excel/CSV attendance file. Production can replace this with Excel, RFID, QR, SIS, or backend records."
-      />
-      <InfoNote text={disclaimers.attendance} />
     </Screen>
   );
 }

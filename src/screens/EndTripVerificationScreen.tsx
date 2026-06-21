@@ -14,7 +14,6 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   AppButton,
   ChecklistItem,
-  InfoNote,
   Screen,
   SectionCard,
   StatusBadge,
@@ -153,10 +152,6 @@ export function EndTripVerificationScreen({
           </View>
         )}
       </View>
-
-      <InfoNote
-        text="This checklist is the safety core of the product. All three systems — rear alarm, attendance, and the simulated camera — must pass before the trip is marked safe."
-      />
     </Screen>
   );
 }

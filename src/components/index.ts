@@ -5,6 +5,7 @@ export { ChecklistItem } from './ChecklistItem';
 export { InfoNote } from './InfoNote';
 export { InfoRow } from './InfoRow';
 export { RouteProgress } from './RouteProgress';
+export { ScenarioSetupModal } from './ScenarioSetupModal';
 export { ScanImageCard, getFrameBadge } from './ScanImageCard';
 export { Screen } from './Screen';
 export { SectionCard } from './SectionCard';

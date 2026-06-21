@@ -9,7 +9,7 @@
  */
 import { StyleSheet, Text, View } from 'react-native';
 
-import { InfoNote, Screen, SectionCard } from '@/components';
+import { Screen, SectionCard } from '@/components';
 import { colors } from '@/constants/colors';
 import { radius, spacing, typography } from '@/constants/theme';
 import { useMvpStore } from '@/state/useMvpStore';
@@ -60,11 +60,6 @@ export function AuditLogScreen() {
           ))
         )}
       </SectionCard>
-
-      <InfoNote
-        label="Future Backend Placeholder"
-        text="In production these logs are persisted server-side and protected from editing."
-      />
     </Screen>
   );
 }

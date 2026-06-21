@@ -8,14 +8,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import {
   AppButton,
-  InfoNote,
   RouteProgress,
   Screen,
   SectionCard,
   StatusBadge,
 } from '@/components';
 import { colors } from '@/constants/colors';
-import { disclaimers, labels } from '@/constants/copy';
 import { radius, spacing, typography } from '@/constants/theme';
 import { selectOnboardCount, useMvpStore } from '@/state/useMvpStore';
 import type { Student } from '@/types';
@@ -104,8 +102,6 @@ export function RouteSimulationScreen() {
           );
         })}
       </SectionCard>
-
-      <InfoNote label={labels.simulatedRoute} text={disclaimers.route} />
     </Screen>
   );
 }
